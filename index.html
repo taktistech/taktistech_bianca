@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="TAKTIS TECH - Engenharia de TI, Sistemas sob medida, Infraestrutura Corporativa e Segurança da Informação." />
+  <title>TAKTIS TECH | Sistemas • Infraestrutura • Segurança</title>
+  <!-- Favicon Avatar "T" com circuito ciano neon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='26' fill='%2308162b'/%3E%3Crect x='10' y='10' width='100' height='100' rx='22' fill='none' stroke='%231cd8ff' stroke-width='4.5'/%3E%3Cpath d='M22 44V30a10 10 0 0 1 10-10h16M98 76v14a10 10 0 0 1-10 10H72M22 72v16a10 10 0 0 0 10 10h14M98 48V32a10 10 0 0 0-10-10H74' fill='none' stroke='%230ea5e9' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='51' cy='20' r='2.8' fill='%2322d3ee'/%3E%3Ccircle cx='69' cy='100' r='2.8' fill='%2322d3ee'/%3E%3Cpath d='M36 39h48l-6 11H66v34l-12 7V50H42z' fill='%231cd8ff'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg-base: #060913;
+      --bg-surface: #0b1120;
+      --bg-card: rgba(15, 23, 42, 0.78);
+      --bg-card-hover: rgba(22, 33, 58, 0.94);
+      --border-subtle: rgba(56, 189, 248, 0.18);
+      --border-strong: rgba(28, 216, 255, 0.45);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --accent-blue: #0ea5e9;
+      --accent-cyan: #1cd8ff;
+      --accent-indigo: #6366f1;
+      --success: #10b981;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+    }
+
+    body {
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+      background-color: #060913;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(14, 165, 233, 0.22), transparent 60%),
+        radial-gradient(circle at 85% 25%, rgba(99, 102, 241, 0.14), transparent 45%),
+        radial-gradient(circle at 15% 65%, rgba(28, 216, 255, 0.10), transparent 50%),
+        linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+      background-attachment: fixed;
+    }
+
+    a {
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Header / Navbar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: rgba(6, 9, 19, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .nav-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 78px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      font-weight: 800;
+      font-size: 1.22rem;
+      letter-spacing: 0.05em;
+    }
+
+    .brand-avatar {
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 10px rgba(28, 216, 255, 0.35));
+      transition: transform 0.25s ease, filter 0.25s ease;
+    }
+
+    .brand:hover .brand-avatar {
+      transform: scale(1.05);
+      filter: drop-shadow(0 0 14px rgba(28, 216, 255, 0.55));
+    }
+
+    .brand-wordmark {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 1.22rem;
+      letter-spacing: 0.06em;
+    }
+
+    .brand-wordmark .taktis {
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .brand-wordmark .tech {
+      font-weight: 400;
+      color: var(--accent-cyan);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      list-style: none;
+    }
+
+    .nav-links a {
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: color 0.2s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-primary);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .lang-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.6);
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .lang-badge:hover {
+      color: var(--text-primary);
+      border-color: var(--accent-cyan);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 12px 22px;
+      border-radius: 10px;
+      transition: all 0.25s ease;
+      cursor: pointer;
+      border: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-blue), #0284c7);
+      color: #ffffff;
+      box-shadow: 0 4px 20px rgba(14, 165, 233, 0.3);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 28px rgba(28, 216, 255, 0.42);
+    }
+
+    .btn-outline {
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(8px);
+    }
+
+    .btn-outline:hover {
+      border-color: var(--accent-cyan);
+      background: rgba(14, 165, 233, 0.12);
+    }
+
+    .btn-sm {
+      padding: 9px 16px;
+      font-size: 0.875rem;
+    }
+
+    .menu-toggle {
+      display: none;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 1.25rem;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    /* Watermarks (Avatar "T" sutil abaixo de textos) */
+    .watermark-section {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .watermark-t {
+      position: absolute;
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0.045;
+      filter: drop-shadow(0 0 24px rgba(28, 216, 255, 0.25));
+      user-select: none;
+    }
+
+    .watermark-hero {
+      width: 440px;
+      height: 440px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -48%);
+      opacity: 0.055;
+    }
+
+    .watermark-right {
+      width: 340px;
+      height: 340px;
+      top: 40px;
+      right: -60px;
+      transform: rotate(8deg);
+    }
+
+    .watermark-left {
+      width: 320px;
+      height: 320px;
+      bottom: 20px;
+      left: -55px;
+      transform: rotate(-8deg);
+    }
+
+    .card-watermark {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card-watermark::after {
+      content: "";
+      position: absolute;
+      right: -18px;
+      bottom: -18px;
+      width: 115px;
+      height: 115px;
+      opacity: 0.04;
+      pointer-events: none;
+      background-repeat: no-repeat;
+      background-size: contain;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect x='10' y='10' width='100' height='100' rx='22' fill='none' stroke='%231cd8ff' stroke-width='4.5'/%3E%3Cpath d='M22 44V30a10 10 0 0 1 10-10h16M98 76v14a10 10 0 0 1-10 10H72M22 72v16a10 10 0 0 0 10 10h14M98 48V32a10 10 0 0 0-10-10H74' fill='none' stroke='%231cd8ff' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M36 39h48l-6 11H66v34l-12 7V50H42z' fill='%231cd8ff'/%3E%3C/svg%3E");
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .card-watermark:hover::after {
+      opacity: 0.085;
+      transform: scale(1.06);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 96px 0 84px;
+      text-align: center;
+    }
+
+    .hero-tag {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--accent-cyan);
+      background: rgba(28, 216, 255, 0.1);
+      border: 1px solid rgba(28, 216, 255, 0.28);
+      padding: 6px 16px;
+      border-radius: 999px;
+      margin-bottom: 24px;
+    }
+
+    .hero h1 {
+      font-size: clamp(2.1rem, 4.5vw, 3.45rem);
+      font-weight: 800;
+      line-height: 1.15;
+      max-width: 900px;
+      margin: 0 auto 22px;
+      letter-spacing: -0.02em;
+      background: linear-gradient(180deg, #ffffff 30%, #cbd5e1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero p {
+      font-size: 1.125rem;
+      color: var(--text-secondary);
+      max-width: 720px;
+      margin: 0 auto 36px;
+    }
+
+    .hero-cta {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    /* Sections */
+    section {
+      padding: 80px 0;
+    }
+
+    .section-header {
+      text-align: center;
+      max-width: 720px;
+      margin: 0 auto 52px;
+    }
+
+    .section-header h2 {
+      font-size: clamp(1.75rem, 3vw, 2.35rem);
+      font-weight: 700;
+      margin-bottom: 14px;
+      letter-spacing: -0.01em;
+    }
+
+    .section-header p {
+      color: var(--text-secondary);
+      font-size: 1.05rem;
+    }
+
+    /* Cards Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 32px 28px;
+      transition: transform 0.25s ease, border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+      border-color: var(--border-strong);
+      background: var(--bg-card-hover);
+      box-shadow: 0 14px 35px rgba(2, 6, 23, 0.55);
+    }
+
+    .card-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: rgba(14, 165, 233, 0.14);
+      border: 1px solid rgba(14, 165, 233, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      margin-bottom: 20px;
+    }
+
+    .card h3 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .card p {
+      color: var(--text-secondary);
+      font-size: 0.96rem;
+    }
+
+    /* Status Badges */
+    .status-badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 18px;
+      width: fit-content;
+    }
+
+    .status-available {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--success);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .status-soon {
+      background: rgba(245, 158, 11, 0.14);
+      color: var(--warning);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+    }
+
+    .card-footer {
+      margin-top: 24px;
+    }
+
+    /* Brand Showcase Banner (Logomarca Completa Estratégica) */
+    .brand-showcase {
+      margin-top: 64px;
+      background: linear-gradient(145deg, rgba(10, 22, 44, 0.92), rgba(6, 12, 26, 0.96));
+      border: 1px solid rgba(28, 216, 255, 0.26);
+      border-radius: 20px;
+      padding: 44px 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 36px;
+      box-shadow: 0 20px 50px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(28, 216, 255, 0.15);
+    }
+
+    .brand-full-lockup {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      min-width: 290px;
+      padding: 12px 20px;
+    }
+
+    .brand-full-lockup svg {
+      width: 84px;
+      height: 84px;
+      margin-bottom: 14px;
+      filter: drop-shadow(0 0 18px rgba(28, 216, 255, 0.42));
+    }
+
+    .lockup-title {
+      font-size: 1.85rem;
+      letter-spacing: 0.08em;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    .lockup-title strong {
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .lockup-title span {
+      font-weight: 400;
+      color: var(--accent-cyan);
+    }
+
+    .lockup-subtitle {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+
+    .brand-showcase-copy {
+      max-width: 660px;
+      border-left: 1px solid rgba(56, 189, 248, 0.22);
+      padding-left: 36px;
+    }
+
+    .brand-showcase-copy h3 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      color: #f8fafc;
+    }
+
+    .brand-showcase-copy p {
+      color: var(--text-secondary);
+      font-size: 0.98rem;
+      margin-bottom: 18px;
+    }
+
+    .brand-pillars {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pillar-pill {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--accent-cyan);
+      background: rgba(28, 216, 255, 0.08);
+      border: 1px solid rgba(28, 216, 255, 0.22);
+      padding: 5px 12px;
+      border-radius: 8px;
+    }
+
+    /* Contact / WhatsApp Form */
+    .contact-box {
+      background: rgba(11, 17, 32, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 20px;
+      padding: 48px 40px;
+      max-width: 760px;
+      margin: 0 auto;
+      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.65);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .contact-box .section-header {
+      margin-bottom: 32px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      background: rgba(6, 9, 19, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 13px 16px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.95rem;
+      transition: border-color 0.2s ease;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent-cyan);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 105px;
+    }
+
+    .form-submit {
+      margin-top: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .form-submit .btn {
+      width: 100%;
+      padding: 15px 24px;
+      font-size: 1rem;
+      background: linear-gradient(135deg, #10b981, #059669);
+      box-shadow: 0 4px 20px rgba(16, 185, 129, 0.28);
+    }
+
+    .form-submit .btn:hover {
+      box-shadow: 0 8px 28px rgba(16, 185, 129, 0.42);
+    }
+
+    .lgpd-note {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .lgpd-note a {
+      color: var(--accent-cyan);
+      text-decoration: underline;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      background: rgba(4, 7, 15, 0.95);
+      padding: 48px 0 36px;
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+    }
+
+    .footer-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+      padding-bottom: 26px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .footer-brand-info strong {
+      color: var(--text-primary);
+      font-size: 1.05rem;
+    }
+
+    .footer-brand-sub {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 22px;
+      align-items: center;
+    }
+
+    .footer-links a:hover {
+      color: var(--accent-cyan);
+    }
+
+    .footer-bottom {
+      padding-top: 20px;
+      text-align: center;
+      font-size: 0.85rem;
+    }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+
+      .brand-showcase {
+        flex-direction: column;
+        text-align: center;
+        padding: 36px 24px;
+      }
+
+      .brand-showcase-copy {
+        border-left: none;
+        border-top: 1px solid rgba(56, 189, 248, 0.22);
+        padding-left: 0;
+        padding-top: 24px;
+      }
+
+      .brand-pillars {
+        justify-content: center;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: 78px;
+        left: 0;
+        width: 100%;
+        background: rgba(11, 17, 32, 0.97);
+        flex-direction: column;
+        padding: 20px 24px;
+        border-bottom: 1px solid var(--border-subtle);
+        gap: 16px;
+      }
+
+      .nav-links.active {
+        display: flex;
+      }
+
+      .menu-toggle {
+        display: inline-block;
+      }
+
+      .nav-actions .btn {
+        display: none;
+      }
+
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .contact-box {
+        padding: 32px 22px;
+      }
+
+      .watermark-hero {
+        width: 300px;
+        height: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Definição SVG reutilizável do Avatar Oficial "T" (Circuito Neon TAKTIS TECH) -->
+  <svg width="0" height="0" style="position:absolute;visibility:hidden;" aria-hidden="true">
+    <defs>
+      <filter id="neonGlow" x="-25%" y="-25%" width="150%" height="150%">
+        <feGaussianBlur stdDeviation="2.2" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+      <symbol id="taktis-avatar" viewBox="0 0 120 120">
+        <!-- Fundo escuro interno -->
+        <rect x="8" y="8" width="104" height="104" rx="22" fill="#08162b" />
+        <!-- Moldura externa neon -->
+        <rect x="8" y="8" width="104" height="104" rx="22" fill="none" stroke="#1cd8ff" stroke-width="4.2" filter="url(#neonGlow)" />
+        <!-- Trilhas internas estilo circuito impresso -->
+        <path d="M20 45V30a10 10 0 0 1 10-10h18" fill="none" stroke="#0ea5e9" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="51" cy="20" r="2.7" fill="#1cd8ff" />
+        <path d="M100 75v15a10 10 0 0 1-10 10H72" fill="none" stroke="#0ea5e9" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="69" cy="100" r="2.7" fill="#1cd8ff" />
+        <path d="M20 70v18a10 10 0 0 0 10 10h16" fill="none" stroke="#1cd8ff" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M100 50V32a10 10 0 0 0-10-10H74" fill="none" stroke="#1cd8ff" stroke-width="2.4" stroke-linecap="round" />
+        <!-- Detalhes de cantos internos -->
+        <path d="M27 86v4a3 3 0 0 0 3 3h4" fill="none" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M93 34v-4a3 3 0 0 0-3-3h-4" fill="none" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round" />
+        <!-- Letra T estilizada central -->
+        <path d="M35 38h50l-6.5 11.5H66.5v34.5l-13 7.5V49.5H41.5z" fill="#1cd8ff" filter="url(#neonGlow)" />
+      </symbol>
+    </defs>
+  </svg>
+
+  <header>
+    <div class="container nav-wrapper">
+      <a href="#" class="brand" aria-label="TAKTIS TECH Início">
+        <svg class="brand-avatar" viewBox="0 0 120 120" aria-hidden="true">
+          <use href="#taktis-avatar"></use>
+        </svg>
+        <span class="brand-wordmark">
+          <span class="taktis">TAKTIS</span>
+          <span class="tech">TECH</span>
+        </span>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#servicos">Serviços</a></li>
+        <li><a href="#cursos">Cursos</a></li>
+        <li><a href="#diferenciais">Diferenciais</a></li>
+        <li><a href="#contato">Contato</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <span class="lang-badge" title="Idioma">EN</span>
+        <a href="https://wa.me/5511953001285" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+          Falar com Especialista
+        </a>
+        <button class="menu-toggle" id="menuToggle" aria-label="Abrir menu">&#9776;</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero com Marca d'água central sutil do Avatar T -->
+    <section class="hero watermark-section">
+      <svg class="watermark-t watermark-hero" viewBox="0 0 120 120" aria-hidden="true">
+        <use href="#taktis-avatar"></use>
+      </svg>
+
+      <div class="container">
+        <span class="hero-tag">SISTEMAS &bull; INFRA &amp; SEGURANÇA</span>
+        <h1>Engenharia de TI e proteção ativa para operações que não podem parar.</h1>
+        <p>Unimos desenvolvimento de sistemas sob medida, arquitetura de infraestrutura e cibersegurança em uma única parceira tecnológica de ponta a ponta.</p>
+        <div class="hero-cta">
+          <a href="#contato" class="btn btn-primary">Solicitar Diagnóstico Técnico</a>
+          <a href="cursos.html" class="btn btn-outline">Ver Cursos</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seção Serviços com Marca d'água sutil à direita e nos cards -->
+    <section id="servicos" class="watermark-section">
+      <svg class="watermark-t watermark-right" viewBox="0 0 120 120" aria-hidden="true">
+        <use href="#taktis-avatar"></use>
+      </svg>
+
+      <div class="container">
+        <div class="section-header">
+          <h2>Soluções completas para a sua operação digital</h2>
+          <p>Atuamos em três pilares integrados para eliminar gargalos operacionais e proteger o patrimônio digital da sua empresa.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card card-watermark">
+            <div>
+              <div class="card-icon">&#9881;</div>
+              <h3>Sistemas &amp; Automação</h3>
+              <p>Desenvolvimento de sistemas web sob medida, integração entre plataformas e automação inteligente de rotinas manuais para aumentar a produtividade.</p>
+            </div>
+          </div>
+
+          <div class="card card-watermark">
+            <div>
+              <div class="card-icon">&#127760;</div>
+              <h3>Infraestrutura &amp; Redes</h3>
+              <p>Projeto e gestão de redes corporativas, servidores locais e em nuvem, virtualização e suporte técnico especializado com foco em alta disponibilidade.</p>
+            </div>
+          </div>
+
+          <div class="card card-watermark">
+            <div>
+              <div class="card-icon">&#128737;</div>
+              <h3>Segurança da Informação</h3>
+              <p>Configuração de firewalls, VPN corporativa, rotinas automatizadas de backup em nuvem, controle de acesso e proteção ativa contra ameaças cibernéticas.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seção Cursos -->
+    <section id="cursos" class="watermark-section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Cursos &amp; Trilhas Práticas</h2>
+          <p>Conteúdos diretos ao ponto, em formato híbrido com guias em PDF e aulas curtas para aplicar no teu ritmo.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card card-watermark">
+            <div>
+              <span class="status-badge status-available">Trilha Disponível</span>
+              <div class="card-icon">&#128640;</div>
+              <h3>Rota Prática: Renda, IA e Bolso no Azul</h3>
+              <p>Trilha modular com guias em PDF e aulas curtas de tela focada em renda extra em casa, uso prático de IA e organização financeira.</p>
+            </div>
+            <div class="card-footer">
+              <a href="cursos.html" class="btn btn-primary" style="width: 100%;">Acessar Trilha</a>
+            </div>
+          </div>
+
+          <div class="card card-watermark">
+            <div>
+              <span class="status-badge status-soon">Em Breve</span>
+              <div class="card-icon">&#128268;</div>
+              <h3>Redes &amp; Infraestrutura na Prática</h3>
+              <p>Fundamentos aplicados de redes, conectividade e boas práticas de operação para quem quer ganhar base técnica sólida.</p>
+            </div>
+          </div>
+
+          <div class="card card-watermark">
+            <div>
+              <span class="status-badge status-soon">Em Breve</span>
+              <div class="card-icon">&#9889;</div>
+              <h3>Automação &amp; Fluxos Inteligentes</h3>
+              <p>Como conectar ferramentas, reduzir tarefas repetitivas e montar rotinas automatizadas para atendimento e produtividade.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seção Diferenciais + Logomarca Completa em Posição Estratégica -->
+    <section id="diferenciais" class="watermark-section">
+      <svg class="watermark-t watermark-left" viewBox="0 0 120 120" aria-hidden="true">
+        <use href="#taktis-avatar"></use>
+      </svg>
+
+      <div class="container">
+        <div class="section-header">
+          <h2>Por que escolher a TAKTIS TECH?</h2>
+          <p>Visão estratégica aliada à execução técnica direta, sem burocracia.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card card-watermark">
+            <div>
+              <h3>Visão Ponta a Ponta</h3>
+              <p>Integramos software, servidores e proteção de dados em uma arquitetura coesa, evitando falhas de comunicação entre diferentes fornecedores.</p>
+            </div>
+          </div>
+
+          <div class="card card-watermark">
+            <div>
+              <h3>Atendimento Ágil e Direto</h3>
+              <p>Contato direto com especialistas técnicos para diagnósticos rápidos, planos de ação objetivos e suporte resolutivo.</p>
+            </div>
+          </div>
+
+          <div class="card card-watermark">
+            <div>
+              <h3>Foco em Continuidade</h3>
+              <p>Monitoramento preventivo e redundância estruturada para garantir que sua equipe trabalhe sem interrupções inesperadas.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloco Estratégico de Consolidação da Logomarca Completa -->
+        <div class="brand-showcase">
+          <div class="brand-full-lockup" aria-label="Logomarca Oficial TAKTIS TECH">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <use href="#taktis-avatar"></use>
+            </svg>
+            <div class="lockup-title">
+              <strong>TAKTIS</strong> <span>TECH</span>
+            </div>
+            <div class="lockup-subtitle">SISTEMAS &bull; INFRAESTRUTURA &bull; SEGURANÇA</div>
+          </div>
+
+          <div class="brand-showcase-copy">
+            <h3>Arquitetura confiável para empresas que exigem disponibilidade real</h3>
+            <p>A TAKTIS TECH atua como braço direito de engenharia tecnológica, unindo governança, automação inteligente e defesa cibernética para sustentar o crescimento da sua operação com previsibilidade.</p>
+            <div class="brand-pillars">
+              <span class="pillar-pill">Engenharia de Software</span>
+              <span class="pillar-pill">Alta Disponibilidade</span>
+              <span class="pillar-pill">Defesa Cibernética &amp; LGPD</span>
+              <span class="pillar-pill">Capacitação Prática</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seção Contato com Marca d'água sutil no card -->
+    <section id="contato">
+      <div class="container">
+        <div class="contact-box card-watermark">
+          <div class="section-header">
+            <h2>Pronto para elevar o nível da sua TI?</h2>
+            <p>Preencha os dados abaixo para iniciar uma conversa direta com nossa equipe técnica pelo WhatsApp.</p>
+          </div>
+
+          <form id="whatsappForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="nome">Seu Nome</label>
+                <input type="text" id="nome" name="nome" placeholder="Ex.: João Silva" required />
+              </div>
+
+              <div class="form-group">
+                <label for="empresa">Empresa (Opcional)</label>
+                <input type="text" id="empresa" name="empresa" placeholder="Nome da sua empresa" />
+              </div>
+
+              <div class="form-group full">
+                <label for="area">Área de Interesse</label>
+                <select id="area" name="area" required>
+                  <option value="Sistemas & Automação">Sistemas &amp; Automação</option>
+                  <option value="Infraestrutura & Redes">Infraestrutura &amp; Redes</option>
+                  <option value="Segurança da Informação">Segurança da Informação</option>
+                  <option value="Cursos & Trilhas">Cursos &amp; Trilhas</option>
+                  <option value="Diagnóstico Completo de TI">Diagnóstico Completo de TI</option>
+                </select>
+              </div>
+
+              <div class="form-group full">
+                <label for="mensagem">Como podemos ajudar?</label>
+                <textarea id="mensagem" name="mensagem" placeholder="Descreva brevemente sua necessidade ou desafio técnico..."></textarea>
+              </div>
+            </div>
+
+            <div class="form-submit">
+              <button type="submit" class="btn">Enviar via WhatsApp</button>
+              <p class="lgpd-note">Ao enviar, você concorda com nossa <a href="#lgpd">Política de Privacidade (LGPD)</a>.</p>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="lgpd">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <svg width="38" height="38" viewBox="0 0 120 120" aria-hidden="true">
+            <use href="#taktis-avatar"></use>
+          </svg>
+          <div class="footer-brand-info">
+            <strong>TAKTIS TECH</strong> &bull; CNPJ: 64.863.390/0001-06
+            <span class="footer-brand-sub">Sistemas &bull; Infraestrutura &bull; Segurança</span>
+          </div>
+        </div>
+        <div class="footer-links">
+          <a href="https://wa.me/5511953001285" target="_blank" rel="noopener noreferrer">WhatsApp: (11) 95300-1285</a>
+          <a href="mailto:taktis.it@gmail.com">E-mail: taktis.it@gmail.com</a>
+          <a href="#lgpd">Política de Privacidade (LGPD)</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        &copy; 2026 TAKTIS TECH. Todos os direitos reservados.
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const menuToggle = document.getElementById('menuToggle');
+    const navLinks = document.getElementById('navLinks');
+
+    menuToggle.addEventListener('click', () => {
+      navLinks.classList.toggle('active');
+    });
+
+    const whatsappForm = document.getElementById('whatsappForm');
+    whatsappForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+
+      const nome = document.getElementById('nome').value.trim();
+      const empresa = document.getElementById('empresa').value.trim();
+      const area = document.getElementById('area').value;
+      const mensagem = document.getElementById('mensagem').value.trim();
+
+      let texto = 'Olá, equipe TAKTIS TECH! Gostaria de atendimento técnico.\n\n';
+      texto += '*Nome:* ' + nome + '\n';
+      if (empresa) {
+        texto += '*Empresa:* ' + empresa + '\n';
+      }
+      texto += '*Interesse:* ' + area + '\n';
+      if (mensagem) {
+        texto += '*Detalhes:* ' + mensagem;
+      }
+
+      const numeroWhatsApp = '5511953001285';
+      const url = 'https://wa.me/' + numeroWhatsApp + '?text=' + encodeURIComponent(texto);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+  </script>
+</body>
+</html>

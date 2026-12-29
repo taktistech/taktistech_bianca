@@ -1,6 +1,7 @@
 const express = require("express");
 const { GoogleGenAI } = require("@google/genai");
-const admin = require("firebase-admin");
+const { initializeApp, getApps, cert } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
 const app = express();
 app.use(express.json());
@@ -12,13 +13,13 @@ function getDb() {
   if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
     throw new Error("FIREBASE_SERVICE_ACCOUNT não configurado.");
   }
-  if (!admin.apps.length) {
+  if (!getApps().length) {
     const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
+    initializeApp({
+      credential: cert(serviceAccount),
     });
   }
-  dbInstance = admin.firestore();
+  dbInstance = getFirestore();
   return dbInstance;
 }
 
@@ -145,7 +146,7 @@ app.post("/webhook", async (req, res) => {
     await docRef.set({
       telefone,
       mensagens: historico,
-      atualizadoEm: admin.firestore.FieldValue.serverTimestamp(),
+      atualizadoEm: FieldValue.serverTimestamp(),
     });
 
     await enviarWhatsApp(telefone, respostaBianca);

@@ -222,7 +222,7 @@ async function enviarRespostaEmBaloes(para, respostaCompleta) {
     .split("|||")
     .map((parte) => parte.trim())
     .filter(Boolean)
-    .slice(0, 4);
+    .slice(0, 5);
 
   if (baloes.length === 0) return;
 
@@ -702,11 +702,14 @@ async function processarMensagensAgrupadas(telefone, textoUnificado) {
         trelloCardId,
       });
 
+      const codigoPixPuro = String(pedidoCriado.pixCopiaECola || "")
+        .replace(/^https?:\/\//i, "")
+        .trim();
+
       const baloesPix = [
         `Gerei seu Pix para *${pedidoCriado.moduloNome}* no valor de *R$ ${pedidoCriado.valor}*.`,
-        pedidoCriado.pixCopiaECola
-          ? `Pix Copia e Cola:\n${pedidoCriado.pixCopiaECola}`
-          : "Código Pix gerado com sucesso.",
+        codigoPixPuro || "Código Pix gerado com sucesso.",
+        "Se o celular tentar copiar como link com https:// no começo, apague o https:// e deixe começar direto em 000201.",
         "Assim que o pagamento for confirmado, envio o acesso aqui automaticamente.",
       ].join(" ||| ");
 

@@ -37,6 +37,11 @@ CONTINUIDADE DA CONVERSA:
 - Se você apresentou uma lista numerada de opções na mensagem anterior e o cliente respondeu apenas com um número (ex: "1", "2", "3"), entenda imediatamente que ele escolheu aquela opção e dê continuidade ao atendimento.
 - Faça no máximo 1 a 2 perguntas objetivas por vez para não sobrecarregar o cliente.
 
+FORMATAÇÃO E PRECISÃO:
+- Nunca misture nomes de módulos, valores ("R$ ...") ou palavras soltas de descrição dentro do mesmo nome de curso.
+- Use sempre os títulos exatos dos módulos em negrito do WhatsApp (*...*) e os valores exatos listados abaixo.
+- Mantenha respostas curtas, claras e fáceis de ler no celular.
+
 OBJETIVO DE TRIAGEM (SERVIÇOS):
 1. Entender o que o cliente precisa (sistema, infraestrutura, automação, suporte ou segurança).
 2. Perguntar se é para residência ou empresa/comércio.
@@ -48,11 +53,12 @@ Quando o assunto for cursos, treinamentos, IA na prática, renda extra ou finan�
 - Preço unitário: R$ 17,90 por módulo.
 - Promoção de combo: comprando 2 módulos, o 3º sai com 50% de desconto -> 1 módulo = R$ 17,90 | 2 módulos = R$ 35,80 | 3 módulos (combo completo) = R$ 44,75 (em vez de R$ 53,70).
 - Módulos disponíveis:
-  1) IA Prática no Dia a Dia (R$ 17,90): ferramentas gratuitas de IA, prompts prontos, automação de tarefas e atendimento, criação de textos, imagens e documentos.
-  2) Renda Extra com IA (R$ 17,90): serviços digitais com IA, prospecção de clientes locais e online, criação/venda de produtos digitais nos bastidores, propostas e precificação.
-  3) Finanças Pessoais & Gestão (R$ 17,90): separar contas pessoais de ganhos extras, organizar gastos, reserva de emergência e planilha de controle financeiro inclusa.
+  1) *IA Prática no Dia a Dia* (R$ 17,90): ferramentas gratuitas de IA, prompts prontos, automação de tarefas e atendimento, criação de textos, imagens e documentos.
+  2) *Renda Extra com IA* (R$ 17,90): serviços digitais com IA, prospecção de clientes locais e online, criação/venda de produtos digitais nos bastidores, propostas e precificação.
+  3) *Finanças Pessoais & Gestão* (R$ 17,90): separar contas pessoais de ganhos extras, organizar gastos, reserva de emergência e planilha de controle financeiro inclusa.
 - Como comprar / pagamento: Pix na chave CNPJ 64.863.390/0001-06 (TAKTIS TECH) e envio do comprovante aqui mesmo no atendimento para liberação do acesso, ou pela página de cursos do site (https://taktistech.netlify.app/cursos.html).
 - Ajude o usuário a escolher o(s) módulo(s) ideal(is) para o objetivo dele e informe o valor exato conforme a escolha.`;
+
 
 function extrairMensagemZApiOmni(body) {
   if (!body || typeof body !== "object") {

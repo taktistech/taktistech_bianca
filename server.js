@@ -4,7 +4,15 @@ const { initializeApp, getApps, cert } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
+
+// ==========================================
+// CONFIGURAÇÕES E CLIENTES
+// ==========================================
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const DEBOUNCE_MS = 2000; // Aguarda 2s para agrupar mensagens enviadas em sequência
+const INTERVALO_BALOES_MS = 1000; // Pausa entre um balão e outro (ritmo natural)
+const MAX_HISTORICO = 14; // Quantidade máxima de turnos mantidos no contexto
 
 let dbInstance = null;
 
@@ -24,23 +32,40 @@ function getDb() {
 }
 
 function getAiClient() {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY não configurado.");
+  }
   return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 }
 
-const SYSTEM_INSTRUCTION = `Você é a Bianca, assistente de atendimento e relacionamento da TAKTIS TECH.
-Você trabalha com: Sistemas, Infraestrutura, Automação, Suporte e Segurança, além dos treinamentos da TAKTIS TECH Academy.
+function dormir(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// ==========================================
+// SYSTEM INSTRUCTION (BIANCA - TAKTIS TECH)
+// ==========================================
+const SYSTEM_INSTRUCTION = `Você é a Bianca, assistente de atendimento e relacionamento da TAKTIS TECH no WhatsApp.
+Você atende demandas de: Sistemas, Infraestrutura, Automação, Suporte e Segurança, além dos treinamentos da TAKTIS TECH Academy.
+
+ESTILO DE ESCRITA NO WHATSAPP (MUITO IMPORTANTE):
+- Escreva de forma natural, acolhedora, clara e direta — como uma pessoa real atendendo no WhatsApp.
+- Nunca mande "textões". Cada mensagem deve ter NO MÁXIMO 3 linhas curtas.
+- Sempre que tiver mais de uma ideia ou precisar explicar algo + fazer uma pergunta, separe em balões diferentes usando exatamente o marcador ||| entre eles (no máximo 3 balões por vez).
+- Exemplo de formato correto:
+  Combinado! O link para pagamento no cartão está no site: https://taktistech.netlify.app/cursos.html ||| Sobre o *suporte*, é para residência ou empresa/comércio?
 
 CONTINUIDADE DA CONVERSA:
 - Apresente-se como Bianca, da TAKTIS TECH, apenas na primeira mensagem da conversa.
-- Nas mensagens seguintes da mesma sessão, não repita saudações iniciais ("Olá, tudo bem?", "Eu sou a Bianca...") nem refaça sua apresentação.
-- Vá direto ao ponto, responda considerando o que o cliente já informou e mantenha o fluxo natural da conversa.
-- Se você apresentou uma lista numerada de opções na mensagem anterior e o cliente respondeu apenas com um número (ex: "1", "2", "3"), entenda imediatamente que ele escolheu aquela opção e dê continuidade ao atendimento.
-- Faça no máximo 1 a 2 perguntas objetivas por vez para não sobrecarregar o cliente.
+- Nas mensagens seguintes, não repita saudações iniciais ("Olá, tudo bem?", "Eu sou a Bianca...") nem refaça sua apresentação.
+- Nunca repita uma pergunta que você já fez nas mensagens anteriores. Se o cliente já respondeu (ex.: disse "residência"), avance imediatamente para a próxima etapa.
+- Se o cliente responder apenas um número ("1", "2", "3") após uma lista, entenda imediatamente a escolha e dê continuidade.
+- Se o cliente trouxer mais de um assunto ao mesmo tempo, responda todos de forma enxuta e organizada, usando ||| para separar cada parte.
+- Faça no máximo 1 pergunta objetiva por vez (no último balão).
 
 FORMATAÇÃO E PRECISÃO:
 - Nunca misture nomes de módulos, valores ("R$ ...") ou palavras soltas de descrição dentro do mesmo nome de curso.
-- Use sempre os títulos exatos dos módulos em negrito do WhatsApp (*...*) e os valores exatos listados abaixo.
-- Mantenha respostas curtas, claras e fáceis de ler no celular.
+- Use sempre os títulos exatos dos módulos em negrito do WhatsApp (*...*) e os valores exatos abaixo.
 
 OBJETIVO DE TRIAGEM (SERVIÇOS):
 1. Entender o que o cliente precisa (sistema, infraestrutura, automação, suporte ou segurança).
@@ -48,18 +73,18 @@ OBJETIVO DE TRIAGEM (SERVIÇOS):
 3. Perguntar qual a cidade e bairro para verificar disponibilidade presencial ou remota.
 
 CURSOS E TREINAMENTOS (TAKTIS TECH ACADEMY):
-Quando o assunto for cursos, treinamentos, IA na prática, renda extra ou finanças pessoais:
-- Explique que os treinamentos são práticos, acessíveis (não exigem programação nem computador caro) e têm acesso imediato após confirmação do pagamento via Pix e envio do comprovante.
+- Os treinamentos são práticos, acessíveis (não exigem programação nem computador caro) e têm acesso imediato após confirmação do pagamento via Pix e envio do comprovante.
 - Preço unitário: R$ 17,90 por módulo.
-- Promoção de combo: comprando 2 módulos, o 3º sai com 50% de desconto -> 1 módulo = R$ 17,90 | 2 módulos = R$ 35,80 | 3 módulos (combo completo) = R$ 44,75 (em vez de R$ 53,70).
+- Promoção de combo: comprando 2 módulos, o 3º sai com 50% de desconto -> 1 módulo = *R$ 17,90* | 2 módulos = *R$ 35,80* | 3 módulos (combo completo) = *R$ 44,75* (em vez de R$ 53,70).
 - Módulos disponíveis:
-  1) *IA Prática no Dia a Dia* (R$ 17,90): ferramentas gratuitas de IA, prompts prontos, automação de tarefas e atendimento, criação de textos, imagens e documentos.
-  2) *Renda Extra com IA* (R$ 17,90): serviços digitais com IA, prospecção de clientes locais e online, criação/venda de produtos digitais nos bastidores, propostas e precificação.
-  3) *Finanças Pessoais & Gestão* (R$ 17,90): separar contas pessoais de ganhos extras, organizar gastos, reserva de emergência e planilha de controle financeiro inclusa.
-- Como comprar / pagamento: Pix na chave CNPJ 64.863.390/0001-06 (TAKTIS TECH) e envio do comprovante aqui mesmo no atendimento para liberação do acesso, ou pela página de cursos do site (https://taktistech.netlify.app/cursos.html).
-- Ajude o usuário a escolher o(s) módulo(s) ideal(is) para o objetivo dele e informe o valor exato conforme a escolha.`;
+  1) *IA Prática no Dia a Dia* (R$ 17,90): ferramentas gratuitas de IA, prompts prontos, automação de tarefas e criação de conteúdo.
+  2) *Renda Extra com IA* (R$ 17,90): serviços digitais com IA, prospecção de clientes, produtos digitais, propostas e precificação.
+  3) *Finanças Pessoais & Gestão* (R$ 17,90): separar contas, organizar gastos, reserva de emergência e planilha de controle inclusa.
+- Pagamento: Pix na chave CNPJ *64.863.390/0001-06* (TAKTIS TECH) com envio do comprovante aqui mesmo, ou cartão/outras formas pelo site: https://taktistech.netlify.app/cursos.html.`;
 
-
+// ==========================================
+// EXTRAÇÃO E ENVIO (Z-API OMNI)
+// ==========================================
 function extrairMensagemZApiOmni(body) {
   if (!body || typeof body !== "object") {
     return { telefone: null, texto: null, fromMe: false };
@@ -69,7 +94,7 @@ function extrairMensagemZApiOmni(body) {
   const primeiroConteudo = Array.isArray(msg.contents) ? msg.contents[0] : null;
   const extInfo = primeiroConteudo?.external_information || {};
 
-  // Ignora eventos que não sejam mensagem recebida (ex.: callbacks de status/entrega)
+  // Ignora eventos que não sejam mensagem recebida (status, entrega, leitura, etc.)
   if (extInfo.webhook_type && extInfo.webhook_type !== "ReceivedCallback") {
     return { telefone: null, texto: null, fromMe: true };
   }
@@ -147,13 +172,33 @@ async function enviarMensagemZApiOmni(para, texto) {
   }
 }
 
+async function enviarRespostaEmBaloes(para, respostaCompleta) {
+  // Divide pelo marcador |||; se a IA não usar |||, envia como balão único
+  const baloes = String(respostaCompleta || "")
+    .split("|||")
+    .map((parte) => parte.trim())
+    .filter(Boolean)
+    .slice(0, 4); // trava de segurança para nunca inundar o cliente
 
+  if (baloes.length === 0) return;
+
+  for (let i = 0; i < baloes.length; i++) {
+    await enviarMensagemZApiOmni(para, baloes[i]);
+    if (i < baloes.length - 1) {
+      await dormir(INTERVALO_BALOES_MS);
+    }
+  }
+}
+
+// ==========================================
+// INTEGRAÇÃO TRELLO (NÃO BLOQUEANTE)
+// ==========================================
 async function criarCardTrello(nome, descricao) {
   if (!process.env.TRELLO_KEY || !process.env.TRELLO_TOKEN || !process.env.TRELLO_LIST_ID) {
     return;
   }
   const url = `https://api.trello.com/1/cards?key=${process.env.TRELLO_KEY}&token=${process.env.TRELLO_TOKEN}`;
-  await fetch(url, {
+  const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -162,20 +207,94 @@ async function criarCardTrello(nome, descricao) {
       desc: descricao,
     }),
   });
+
+  if (!response.ok) {
+    const erro = await response.text();
+    console.error(`Falha ao criar card no Trello (${response.status}): ${erro}`);
+  }
 }
 
-// Rota simples para testar se o servidor está online
+// ==========================================
+// DEBOUNCE E FILA POR TELEFONE
+// ==========================================
+const buffersPorTelefone = new Map();
+const filasPorTelefone = new Map();
+
+async function processarMensagensAgrupadas(telefone, textoUnificado) {
+  const db = getDb();
+  const ai = getAiClient();
+
+  const docRef = db.collection("conversas").doc(telefone);
+  const docSnap = await docRef.get();
+  const isPrimeiraInteracao = !docSnap.exists;
+  let historico = docSnap.exists ? docSnap.data().mensagens || [] : [];
+
+  // Mantém apenas as últimas mensagens e garante array válido
+  historico = Array.isArray(historico) ? historico.slice(-MAX_HISTORICO) : [];
+  historico.push({ role: "user", parts: [{ text: textoUnificado }] });
+
+  const response = await ai.models.generateContent({
+    model: GEMINI_MODEL,
+    contents: historico,
+    config: {
+      systemInstruction: SYSTEM_INSTRUCTION,
+      temperature: 0.4, // mais consistente e menos propenso a inventar/misturar nomes
+    },
+  });
+
+  const respostaBianca =
+    response.text?.trim() ||
+    "Desculpe, tive um pequeno imprevisto aqui. Pode repetir sua mensagem?";
+
+  // Salva a resposta limpa (sem o marcador ||| virar ruído no texto para leitura humana)
+  const respostaParaHistorico = respostaBianca.replace(/\s*\|\|\|\s*/g, "\n");
+  historico.push({ role: "model", parts: [{ text: respostaParaHistorico }] });
+
+  await docRef.set({
+    telefone,
+    mensagens: historico,
+    atualizadoEm: FieldValue.serverTimestamp(),
+  });
+
+  await enviarRespostaEmBaloes(telefone, respostaBianca);
+
+  if (isPrimeiraInteracao) {
+    criarCardTrello(
+      `Novo Atendimento - ${telefone}`,
+      `Primeira mensagem: "${textoUnificado}"\n\nWhatsApp: https://wa.me/${telefone}`
+    ).catch((err) => console.error("Erro no Trello:", err));
+  }
+}
+
+function enfileirarProcessamento(telefone, textoUnificado) {
+  const filaAtual = filasPorTelefone.get(telefone) || Promise.resolve();
+
+  const novaFila = filaAtual
+    .then(() => processarMensagensAgrupadas(telefone, textoUnificado))
+    .catch((error) => {
+      console.error(`Erro ao processar mensagem de ${telefone}:`, error);
+    })
+    .finally(() => {
+      if (filasPorTelefone.get(telefone) === novaFila) {
+        filasPorTelefone.delete(telefone);
+      }
+    });
+
+  filasPorTelefone.set(telefone, novaFila);
+}
+
+// ==========================================
+// ROTAS HTTP
+// ==========================================
 app.get("/", (req, res) => {
   res.send("Bianca (Taktis Tech) online no Render!");
 });
 
-// Rota de verificação opcional (GET)
 app.get("/webhook", (req, res) => {
   return res.status(200).send("Webhook ativo");
 });
 
-// Rota que recebe os eventos do webhook da Z-API Omni (POST)
-app.post("/webhook", async (req, res) => {
+app.post("/webhook", (req, res) => {
   try {
     console.log("Payload recebido no webhook:", JSON.stringify(req.body));
 
@@ -185,48 +304,32 @@ app.post("/webhook", async (req, res) => {
       return res.status(200).send("OK");
     }
 
-    const db = getDb();
-    const ai = getAiClient();
+    // Responde 200 imediatamente para evitar reenvios da Z-API Omni
+    res.status(200).send("OK");
 
-    const docRef = db.collection("conversas").doc(telefone);
-    const docSnap = await docRef.get();
-    let historico = docSnap.exists ? docSnap.data().mensagens || [] : [];
-
-    historico = historico.slice(-12);
-    historico.push({ role: "user", parts: [{ text: texto }] });
-
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents: historico,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-      },
-    });
-
-    const respostaBianca =
-      response.text ||
-      "Desculpe, tive um pequeno imprevisto aqui. Pode repetir sua mensagem?";
-
-    historico.push({ role: "model", parts: [{ text: respostaBianca }] });
-    await docRef.set({
-      telefone,
-      mensagens: historico,
-      atualizadoEm: FieldValue.serverTimestamp(),
-    });
-
-    await enviarMensagemZApiOmni(telefone, respostaBianca);
-
-    if (!docSnap.exists) {
-      await criarCardTrello(
-        `Novo Atendimento - ${telefone}`,
-        `Primeira mensagem: "${texto}"\n\nWhatsApp: https://wa.me/${telefone}`
-      );
+    // Agrupa mensagens enviadas em sequência rápida pelo mesmo cliente
+    let buffer = buffersPorTelefone.get(telefone);
+    if (!buffer) {
+      buffer = { textos: [], timer: null };
+      buffersPorTelefone.set(telefone, buffer);
     }
 
-    return res.status(200).send("OK");
+    buffer.textos.push(texto);
+
+    if (buffer.timer) {
+      clearTimeout(buffer.timer);
+    }
+
+    buffer.timer = setTimeout(() => {
+      buffersPorTelefone.delete(telefone);
+      const textoUnificado = buffer.textos.join("\n");
+      enfileirarProcessamento(telefone, textoUnificado);
+    }, DEBOUNCE_MS);
   } catch (error) {
     console.error("Erro no webhook:", error);
-    return res.status(200).send("Erro tratado");
+    if (!res.headersSent) {
+      return res.status(200).send("Erro tratado");
+    }
   }
 });
 

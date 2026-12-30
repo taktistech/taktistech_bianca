@@ -54,21 +54,86 @@ Quando o assunto for cursos, treinamentos, IA na prática, renda extra ou finan�
 - Como comprar / pagamento: Pix na chave CNPJ 64.863.390/0001-06 (TAKTIS TECH) e envio do comprovante aqui mesmo no atendimento para liberação do acesso, ou pela página de cursos do site (https://taktistech.netlify.app/cursos.html).
 - Ajude o usuário a escolher o(s) módulo(s) ideal(is) para o objetivo dele e informe o valor exato conforme a escolha.`;
 
-async function enviarWhatsApp(para, texto) {
-  const url = `https://graph.facebook.com/v21.0/${process.env.META_PHONE_NUMBER_ID}/messages`;
-  await fetch(url, {
+function extrairMensagemZApiOmni(body) {
+  if (!body || typeof body !== "object") {
+    return { telefone: null, texto: null, fromMe: false };
+  }
+
+  const data = body.data && typeof body.data === "object" ? body.data : body;
+  const msg = data.message && typeof data.message === "object" ? data.message : data;
+
+  const fromMe = Boolean(
+    data.fromMe ??
+      msg.fromMe ??
+      body.fromMe ??
+      false
+  );
+
+  const telefoneBruto =
+    data.phone ||
+    data.from ||
+    data.sender ||
+    data.remoteJid ||
+    msg.phone ||
+    msg.from ||
+    msg.sender ||
+    msg.remoteJid ||
+    body.phone ||
+    body.from ||
+    null;
+
+  const telefone = telefoneBruto
+    ? String(telefoneBruto).replace(/@.*$/, "").replace(/\D/g, "")
+    : null;
+
+  const texto =
+    (typeof msg.text === "string" ? msg.text : msg.text?.body) ||
+    msg.body ||
+    msg.content ||
+    (typeof data.text === "string" ? data.text : data.text?.body) ||
+    data.body ||
+    data.content ||
+    body.text ||
+    body.body ||
+    null;
+
+  return {
+    telefone: telefone || null,
+    texto: typeof texto === "string" ? texto.trim() : null,
+    fromMe,
+  };
+}
+
+async function enviarMensagemZApiOmni(para, texto) {
+  const channelId = process.env.ZAPI_OMNI_CHANNEL_ID;
+  const secretKey = process.env.ZAPI_OMNI_SECRET_KEY || process.env.ZAPI_OMNI_TOKEN;
+  const baseUrl = (process.env.ZAPI_OMNI_BASE_URL || "https://api.omni.z-api.io").replace(/\/+$/, "");
+
+  if (!channelId || !secretKey) {
+    throw new Error("ZAPI_OMNI_CHANNEL_ID ou ZAPI_OMNI_SECRET_KEY não configurados.");
+  }
+
+  const url = `${baseUrl}/v1/channels/${channelId}/messages`;
+
+  const response = await fetch(url, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${process.env.META_ACCESS_TOKEN}`,
+      Authorization: `Bearer ${secretKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      messaging_product: "whatsapp",
       to: para,
+      phone: para,
       type: "text",
       text: { body: texto },
+      message: texto,
     }),
   });
+
+  if (!response.ok) {
+    const erroTexto = await response.text();
+    throw new Error(`Erro ao enviar pela Z-API Omni (${response.status}): ${erroTexto}`);
+  }
 }
 
 async function criarCardTrello(nome, descricao) {
@@ -92,43 +157,31 @@ app.get("/", (req, res) => {
   res.send("Bianca (Taktis Tech) online no Render!");
 });
 
-// Rota de verificação do Webhook da Meta (GET)
+// Rota de verificação opcional (GET)
 app.get("/webhook", (req, res) => {
-  const mode = req.query["hub.mode"];
-  const token = req.query["hub.verify_token"];
-  const challenge = req.query["hub.challenge"];
-
-  if (mode === "subscribe" && token === process.env.META_VERIFY_TOKEN) {
-    return res.status(200).send(String(challenge || ""));
-  }
-  return res.status(403).send("Token inválido");
+  return res.status(200).send("Webhook ativo");
 });
 
-// Rota que recebe as mensagens do WhatsApp (POST)
+// Rota que recebe os eventos do webhook da Z-API Omni (POST)
 app.post("/webhook", async (req, res) => {
   try {
-    const body = req.body || {};
-    const entry = body.entry?.[0];
-    const changes = entry?.changes?.[0];
-    const value = changes?.value;
-    const message = value?.messages?.[0];
+    console.log("Payload recebido no webhook:", JSON.stringify(req.body));
 
-    if (!message || message.type !== "text") {
+    const { telefone, texto, fromMe } = extrairMensagemZApiOmni(req.body);
+
+    if (fromMe || !telefone || !texto) {
       return res.status(200).send("OK");
     }
 
     const db = getDb();
     const ai = getAiClient();
 
-    const telefone = message.from;
-    const textoRecebido = message.text.body;
-
     const docRef = db.collection("conversas").doc(telefone);
     const docSnap = await docRef.get();
     let historico = docSnap.exists ? docSnap.data().mensagens || [] : [];
 
     historico = historico.slice(-12);
-    historico.push({ role: "user", parts: [{ text: textoRecebido }] });
+    historico.push({ role: "user", parts: [{ text: texto }] });
 
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
@@ -149,12 +202,12 @@ app.post("/webhook", async (req, res) => {
       atualizadoEm: FieldValue.serverTimestamp(),
     });
 
-    await enviarWhatsApp(telefone, respostaBianca);
+    await enviarMensagemZApiOmni(telefone, respostaBianca);
 
     if (!docSnap.exists) {
       await criarCardTrello(
         `Novo Atendimento - ${telefone}`,
-        `Primeira mensagem: "${textoRecebido}"\n\nWhatsApp: https://wa.me/${telefone}`
+        `Primeira mensagem: "${texto}"\n\nWhatsApp: https://wa.me/${telefone}`
       );
     }
 

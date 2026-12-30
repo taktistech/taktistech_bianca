@@ -16,6 +16,8 @@ const DEBOUNCE_MS = 2000;
 const INTERVALO_BALOES_MS = 1000;
 const MAX_HISTORICO = 14;
 const COOLDOWN_AGENDAMENTO_MS = 24 * 60 * 60 * 1000;
+const INTERVALO_POLLING_PIX_MS = 20000;
+const JANELA_PEDIDOS_ATIVOS_MS = 2 * 60 * 60 * 1000;
 
 const EFI_SANDBOX = String(process.env.EFI_SANDBOX || "").toLowerCase() === "true";
 const EFI_HOST = EFI_SANDBOX
@@ -397,14 +399,13 @@ async function obterTokenEfi() {
   const expiresInMs = (Number(data.expires_in) || 3600) * 1000;
   cacheTokenEfi = {
     token: data.access_token,
-    expiraEm: agora + expiresInMs - 60000, // renova 1 min antes de expirar
+    expiraEm: agora + expiresInMs - 60000,
   };
 
   return cacheTokenEfi.token;
 }
 
 function gerarTxidUnico() {
-  // txid da API Pix do Efí deve ter entre 26 e 35 caracteres alfanuméricos
   const sufixo = crypto.randomBytes(12).toString("hex");
   return `TT${sufixo}`.slice(0, 32);
 }
@@ -420,7 +421,7 @@ async function criarCobrancaPixEfi({ valor, descricao, txid }) {
 
   const body = JSON.stringify({
     calendario: {
-      expiracao: 3600, // 1 hora
+      expiracao: 3600,
     },
     valor: {
       original: valorFormatado,
@@ -442,11 +443,96 @@ async function criarCobrancaPixEfi({ valor, descricao, txid }) {
   return data;
 }
 
+async function consultarCobrancaPixEfi(txid) {
+  const token = await obterTokenEfi();
+  const { data } = await requisicaoHttpsEfi({
+    method: "GET",
+    path: `/v2/cob/${encodeURIComponent(txid)}`,
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  return data;
+}
+
 function obterLinkModulo(moduloKey) {
   const info = CATALOGO_MODULOS[moduloKey];
   if (!info) return null;
   const linkConfigurado = (process.env[info.linkEnv] || "").trim();
   return linkConfigurado || null;
+}
+
+async function processarConfirmacaoPedido(txid, cobrancaEfi) {
+  const db = getDb();
+  const pedidoRef = db.collection("pedidos").doc(txid);
+  const pedidoSnap = await pedidoRef.get();
+  if (!pedidoSnap.exists) return { confirmado: false, motivo: "pedido_nao_encontrado" };
+
+  const pedido = pedidoSnap.data();
+  if (pedido.status === "PAGO") {
+    return { confirmado: true, jaPago: true };
+  }
+
+  const statusEfi = String(cobrancaEfi?.status || "").toUpperCase();
+  if (statusEfi !== "CONCLUIDA") {
+    return { confirmado: false, statusEfi };
+  }
+
+  const pixInfo = Array.isArray(cobrancaEfi?.pix) ? cobrancaEfi.pix[0] : null;
+  const valorPago = pixInfo?.valor || cobrancaEfi?.valor?.original || pedido.valor;
+
+  await pedidoRef.set(
+    {
+      status: "PAGO",
+      endToEndId: pixInfo?.endToEndId || null,
+      valorPago,
+      pagoEm: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  const linkMaterial = obterLinkModulo(pedido.moduloKey);
+
+  if (pedido.telefone) {
+    const msgSucesso = linkMaterial
+      ? `Pagamento confirmado! Obrigada pela confiança na TAKTIS TECH. ||| Aqui está o link de acesso do seu material (*${pedido.moduloNome}*): ${linkMaterial}`
+      : `Pagamento confirmado! Obrigada pela confiança na TAKTIS TECH. ||| Já registramos seu pedido de *${pedido.moduloNome}* e o material será enviado aqui em instantes.`;
+
+    await enviarRespostaEmBaloes(pedido.telefone, msgSucesso);
+  }
+
+  if (pedido.trelloCardId) {
+    await comentarCardTrello(
+      pedido.trelloCardId,
+      `Pagamento Pix CONFIRMADO via Efí!\nItem: ${pedido.moduloNome}\nValor: R$ ${valorPago}\ntxid: ${txid}`
+    );
+  }
+
+  return { confirmado: true, jaPago: false };
+}
+
+async function verificarPedidosPixAtivos() {
+  try {
+    if (!process.env.EFI_CLIENT_ID || !process.env.EFI_CLIENT_SECRET || !process.env.EFI_CERT_BASE64) {
+      return;
+    }
+
+    const db = getDb();
+    const snap = await db.collection("pedidos").where("status", "==", "ATIVA").get();
+    if (snap.empty) return;
+
+    const agora = Date.now();
+    for (const doc of snap.docs) {
+      const pedido = doc.data();
+      const criadoEmMs = pedido.criadoEm?.toMillis ? pedido.criadoEm.toMillis() : agora;
+      if (agora - criadoEmMs > JANELA_PEDIDOS_ATIVOS_MS) continue;
+
+      const cobranca = await consultarCobrancaPixEfi(pedido.txid || doc.id);
+      await processarConfirmacaoPedido(pedido.txid || doc.id, cobranca);
+    }
+  } catch (err) {
+    console.error("Erro na verificação automática de pedidos Pix:", err);
+  }
 }
 
 // ==========================================
@@ -608,7 +694,6 @@ app.post("/webhook", (req, res) => {
   }
 });
 
-// Cria cobrança Pix dinâmica na Efí e guarda pedido no Firestore
 app.post("/criar-pix", async (req, res) => {
   try {
     const { telefone, moduloKey, valor, descricao } = req.body || {};
@@ -664,7 +749,22 @@ app.post("/criar-pix", async (req, res) => {
   }
 });
 
-// Registra o URL do webhook da API Pix na Efí
+app.post("/confirmar-pix", async (req, res) => {
+  try {
+    const { txid } = req.body || {};
+    if (!txid) {
+      return res.status(400).json({ erro: "Informe o txid para confirmar o Pix." });
+    }
+
+    const cobranca = await consultarCobrancaPixEfi(txid);
+    const resultado = await processarConfirmacaoPedido(txid, cobranca);
+    return res.status(200).json({ ok: true, txid, ...resultado });
+  } catch (error) {
+    console.error("Erro em /confirmar-pix:", error);
+    return res.status(500).json({ erro: error.message || "Falha ao confirmar Pix." });
+  }
+});
+
 app.post("/configurar-webhook-efi", async (req, res) => {
   try {
     const chavePix = (process.env.EFI_PIX_KEY || "").trim();
@@ -696,61 +796,25 @@ app.post("/configurar-webhook-efi", async (req, res) => {
   }
 });
 
-// Recebe notificações de pagamento Pix da Efí
 app.post("/webhook-efi", async (req, res) => {
-  // Efí costuma fazer chamadas de validação inicial no webhook
   res.status(200).send("OK");
 
   try {
     const pixLista = Array.isArray(req.body?.pix) ? req.body.pix : [];
     if (pixLista.length === 0) return;
 
-    const db = getDb();
-
     for (const item of pixLista) {
       const txid = item?.txid;
       if (!txid) continue;
-
-      const pedidoRef = db.collection("pedidos").doc(txid);
-      const pedidoSnap = await pedidoRef.get();
-      if (!pedidoSnap.exists) continue;
-
-      const pedido = pedidoSnap.data();
-      if (pedido.status === "PAGO") continue; // evita entrega duplicada
-
-      await pedidoRef.set(
-        {
-          status: "PAGO",
-          endToEndId: item?.endToEndId || null,
-          valorPago: item?.valor || pedido.valor,
-          pagoEm: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      const linkMaterial = obterLinkModulo(pedido.moduloKey);
-
-      if (pedido.telefone) {
-        const msgSucesso = linkMaterial
-          ? `Pagamento confirmado! Obrigada pela confiança na TAKTIS TECH. ||| Aqui está o link de acesso do seu material (*${pedido.moduloNome}*): ${linkMaterial}`
-          : `Pagamento confirmado! Obrigada pela confiança na TAKTIS TECH. ||| Já registramos seu pedido de *${pedido.moduloNome}* e o material será enviado aqui em instantes.`;
-
-        enviarRespostaEmBaloes(pedido.telefone, msgSucesso).catch((err) =>
-          console.error("Erro ao enviar confirmação no WhatsApp:", err)
-        );
-      }
-
-      if (pedido.trelloCardId) {
-        comentarCardTrello(
-          pedido.trelloCardId,
-          `Pagamento Pix CONFIRMADO via Efí!\nItem: ${pedido.moduloNome}\nValor: R$ ${item?.valor || pedido.valor}\ntxid: ${txid}`
-        ).catch((err) => console.error("Erro ao comentar pagamento no Trello:", err));
-      }
+      const cobranca = await consultarCobrancaPixEfi(txid);
+      await processarConfirmacaoPedido(txid, cobranca);
     }
   } catch (error) {
     console.error("Erro ao processar /webhook-efi:", error);
   }
 });
+
+setInterval(verificarPedidosPixAtivos, INTERVALO_POLLING_PIX_MS);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {

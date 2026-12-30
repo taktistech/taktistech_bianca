@@ -66,9 +66,17 @@ function extrairMensagemZApiOmni(body) {
   }
 
   const msg = body.message && typeof body.message === "object" ? body.message : body;
+  const primeiroConteudo = Array.isArray(msg.contents) ? msg.contents[0] : null;
+  const extInfo = primeiroConteudo?.external_information || {};
+
+  // Ignora eventos que não sejam mensagem recebida (ex.: callbacks de status/entrega)
+  if (extInfo.webhook_type && extInfo.webhook_type !== "ReceivedCallback") {
+    return { telefone: null, texto: null, fromMe: true };
+  }
 
   const fromMe = Boolean(
-    msg.metadata?.from_me ??
+    extInfo.from_me ??
+      msg.metadata?.from_me ??
       msg.from_me ??
       msg.fromMe ??
       false
@@ -85,18 +93,20 @@ function extrairMensagemZApiOmni(body) {
     ? String(telefoneBruto).replace(/@.*$/, "").replace(/\D/g, "")
     : null;
 
-  const primeiroConteudo = Array.isArray(msg.contents) ? msg.contents[0] : null;
-
-  const texto =
+  const textoBruto =
+    (typeof msg.message === "string" ? msg.message : null) ||
     primeiroConteudo?.message ||
-    primeiroConteudo?.text ||
+    primeiroConteudo?.text?.body ||
+    (typeof primeiroConteudo?.text === "string" ? primeiroConteudo.text : null) ||
     (typeof msg.text === "string" ? msg.text : msg.text?.body) ||
-    msg.body ||
+    (typeof msg.body === "string" ? msg.body : null) ||
     null;
+
+  const texto = typeof textoBruto === "string" ? textoBruto.trim() : "";
 
   return {
     telefone: telefone || null,
-    texto: typeof texto === "string" ? texto.trim() : null,
+    texto: texto || null,
     fromMe,
   };
 }

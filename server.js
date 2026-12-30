@@ -113,11 +113,15 @@ async function enviarMensagemZApiOmni(para, texto) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      to: para,
-      phone: para,
-      type: "text",
-      text: { body: texto },
-      message: texto,
+      recipient: {
+        identifier: String(para),
+      },
+      content: {
+        type: "TEXT",
+        body: {
+          message: texto,
+        },
+      },
     }),
   });
 
@@ -126,6 +130,7 @@ async function enviarMensagemZApiOmni(para, texto) {
     throw new Error(`Erro ao enviar pela Z-API Omni (${response.status}): ${erroTexto}`);
   }
 }
+
 
 async function criarCardTrello(nome, descricao) {
   if (!process.env.TRELLO_KEY || !process.env.TRELLO_TOKEN || !process.env.TRELLO_LIST_ID) {

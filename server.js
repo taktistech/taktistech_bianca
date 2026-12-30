@@ -59,42 +59,33 @@ function extrairMensagemZApiOmni(body) {
     return { telefone: null, texto: null, fromMe: false };
   }
 
-  const data = body.data && typeof body.data === "object" ? body.data : body;
-  const msg = data.message && typeof data.message === "object" ? data.message : data;
+  const msg = body.message && typeof body.message === "object" ? body.message : body;
 
   const fromMe = Boolean(
-    data.fromMe ??
+    msg.metadata?.from_me ??
+      msg.from_me ??
       msg.fromMe ??
-      body.fromMe ??
       false
   );
 
   const telefoneBruto =
-    data.phone ||
-    data.from ||
-    data.sender ||
-    data.remoteJid ||
+    msg.sender?.identifier ||
+    msg.sender?.phone ||
     msg.phone ||
     msg.from ||
-    msg.sender ||
-    msg.remoteJid ||
-    body.phone ||
-    body.from ||
     null;
 
   const telefone = telefoneBruto
     ? String(telefoneBruto).replace(/@.*$/, "").replace(/\D/g, "")
     : null;
 
+  const primeiroConteudo = Array.isArray(msg.contents) ? msg.contents[0] : null;
+
   const texto =
+    primeiroConteudo?.message ||
+    primeiroConteudo?.text ||
     (typeof msg.text === "string" ? msg.text : msg.text?.body) ||
     msg.body ||
-    msg.content ||
-    (typeof data.text === "string" ? data.text : data.text?.body) ||
-    data.body ||
-    data.content ||
-    body.text ||
-    body.body ||
     null;
 
   return {

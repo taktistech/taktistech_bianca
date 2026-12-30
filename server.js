@@ -114,14 +114,19 @@ CURSOS E TREINAMENTOS (TAKTIS TECH ACADEMY):
   1) *IA Prática no Dia a Dia* (R$ 17,90): ferramentas gratuitas de IA, prompts prontos, automação de tarefas e criação de conteúdo.
   2) *Renda Extra com IA* (R$ 17,90): serviços digitais com IA, prospecção de clientes, produtos digitais, propostas e precificação.
   3) *Finanças Pessoais & Gestão* (R$ 17,90): separar contas, organizar gastos, reserva de emergência e planilha de controle inclusa.
-- Pagamento: Pix na chave CNPJ *64.863.390/0001-06* (TAKTIS TECH) com envio do comprovante aqui mesmo, ou cartão/outras formas pelo site: https://taktistech.netlify.app/cursos.html.
+- Pagamento: quando o cliente escolher um módulo e quiser pagar via Pix, o sistema gera automaticamente o código Pix na hora. Para cartão ou outras formas, informe o site: https://taktistech.netlify.app/cursos.html.
 
-SINALIZAÇÃO INTERNA DE CONVERSÃO (NUNCA APARECE AO CLIENTE):
+SINALIZAÇÃO INTERNA (NUNCA APARECE AO CLIENTE):
 - Somente quando o cliente demonstrar intenção clara de:
   1. AGENDAR visita técnica, atendimento presencial/remoto, reunião ou horário de serviço;
   2. CONFIRMAR orçamento / aprovar proposta de serviço;
   acrescente ao FINAL da sua resposta a tag exata: [ACAO_TRELLO]
-- NÃO use [ACAO_TRELLO] para dúvidas gerais, triagem inicial ou compra/interesse em cursos da TAKTIS TECH Academy (cursos devem ficar apenas no card inicial de Lead).`;
+- Quando o cliente escolher um módulo específico e quiser gerar/pagar o Pix agora, acrescente ao FINAL da sua resposta exatamente uma destas tags (conforme a escolha):
+  - [GERAR_PIX:ia_pratica]
+  - [GERAR_PIX:renda_extra]
+  - [GERAR_PIX:financas]
+  - [GERAR_PIX:combo_3]
+- Não use [GERAR_PIX:...] se o cliente apenas pediu informações gerais ou ainda não escolheu qual módulo quer comprar.`;
 
 // ==========================================
 // EXTRAÇÃO E ENVIO (Z-API OMNI)
@@ -301,6 +306,21 @@ function extrairSinalConversao(respostaBruta, textoCliente) {
   };
 }
 
+function extrairModuloPix(respostaBruta) {
+  const match = String(respostaBruta || "").match(
+    /\[GERAR_PIX:(ia_pratica|renda_extra|financas|combo_3)\]/i
+  );
+  const moduloKey = match ? match[1].toLowerCase() : null;
+  const textoLimpo = String(respostaBruta || "")
+    .replace(/\[GERAR_PIX:(ia_pratica|renda_extra|financas|combo_3)\]/gi, "")
+    .trim();
+
+  return {
+    moduloKey,
+    textoLimpo,
+  };
+}
+
 // ==========================================
 // INTEGRAÇÃO EFÍ BANK (API PIX + MTLS)
 // ==========================================
@@ -443,6 +463,61 @@ async function criarCobrancaPixEfi({ valor, descricao, txid }) {
   return data;
 }
 
+async function registrarPedidoPixNoFirestore({
+  telefone,
+  moduloKey,
+  valor,
+  descricao,
+  trelloCardId = null,
+}) {
+  const moduloInfo = CATALOGO_MODULOS[moduloKey] || null;
+  const valorFinal = valor || moduloInfo?.valor;
+  const descricaoFinal =
+    descricao || (moduloInfo ? `TAKTIS TECH - ${moduloInfo.nome}` : "TAKTIS TECH");
+
+  if (!valorFinal || Number(valorFinal) <= 0) {
+    throw new Error("Valor inválido para gerar o Pix.");
+  }
+
+  const txid = gerarTxidUnico();
+  const cobranca = await criarCobrancaPixEfi({
+    valor: valorFinal,
+    descricao: descricaoFinal,
+    txid,
+  });
+
+  const telefoneLimpo = telefone ? String(telefone).replace(/\D/g, "") : null;
+  const db = getDb();
+
+  let cardIdVinculado = trelloCardId;
+  if (!cardIdVinculado && telefoneLimpo) {
+    const convSnap = await db.collection("conversas").doc(telefoneLimpo).get();
+    if (convSnap.exists) {
+      cardIdVinculado = convSnap.data()?.trelloCardId || null;
+    }
+  }
+
+  await db.collection("pedidos").doc(txid).set({
+    txid,
+    telefone: telefoneLimpo,
+    moduloKey: moduloKey || null,
+    moduloNome: moduloInfo?.nome || descricaoFinal,
+    valor: Number(valorFinal).toFixed(2),
+    status: cobranca?.status || "ATIVA",
+    pixCopiaECola: cobranca?.pixCopiaECola || null,
+    trelloCardId: cardIdVinculado,
+    criadoEm: FieldValue.serverTimestamp(),
+  });
+
+  return {
+    txid,
+    valor: Number(valorFinal).toFixed(2),
+    moduloNome: moduloInfo?.nome || descricaoFinal,
+    pixCopiaECola: cobranca?.pixCopiaECola || null,
+    locId: cobranca?.loc?.id || null,
+  };
+}
+
 async function consultarCobrancaPixEfi(txid) {
   const token = await obterTokenEfi();
   const { data } = await requisicaoHttpsEfi({
@@ -573,8 +648,9 @@ async function processarMensagensAgrupadas(telefone, textoUnificado) {
     response.text?.trim() ||
     "Desculpe, tive um pequeno imprevisto aqui. Pode repetir sua mensagem?";
 
+  const { moduloKey, textoLimpo: textoSemPix } = extrairModuloPix(respostaBruta);
   const { deveCriarCard, motivo, textoLimpo: respostaBianca } = extrairSinalConversao(
-    respostaBruta,
+    textoSemPix,
     textoUnificado
   );
 
@@ -617,6 +693,39 @@ async function processarMensagensAgrupadas(telefone, textoUnificado) {
   await docRef.set(payloadFirestore, { merge: true });
 
   await enviarRespostaEmBaloes(telefone, respostaBianca);
+
+  if (moduloKey) {
+    try {
+      const pedidoCriado = await registrarPedidoPixNoFirestore({
+        telefone,
+        moduloKey,
+        trelloCardId,
+      });
+
+      const baloesPix = [
+        `Gerei seu Pix para *${pedidoCriado.moduloNome}* no valor de *R$ ${pedidoCriado.valor}*.`,
+        pedidoCriado.pixCopiaECola
+          ? `Pix Copia e Cola:\n${pedidoCriado.pixCopiaECola}`
+          : "Código Pix gerado com sucesso.",
+        "Assim que o pagamento for confirmado, envio o acesso aqui automaticamente.",
+      ].join(" ||| ");
+
+      await enviarRespostaEmBaloes(telefone, baloesPix);
+
+      if (trelloCardId) {
+        comentarCardTrello(
+          trelloCardId,
+          `Cobrança Pix gerada automaticamente pela Bianca:\nMódulo: ${pedidoCriado.moduloNome}\nValor: R$ ${pedidoCriado.valor}\ntxid: ${pedidoCriado.txid}`
+        ).catch((err) => console.error("Erro ao comentar Pix no Trello:", err));
+      }
+    } catch (err) {
+      console.error("Erro ao gerar Pix automático no chat:", err);
+      await enviarRespostaEmBaloes(
+        telefone,
+        "Não consegui gerar o Pix automático agora. ||| Se preferir, você também pode pagar pelo site: https://taktistech.netlify.app/cursos.html"
+      );
+    }
+  }
 
   if (deveCriarSegundoCard) {
     const listaDestino = process.env.TRELLO_AGENDAMENTO_LIST_ID || process.env.TRELLO_LIST_ID;
@@ -697,51 +806,16 @@ app.post("/webhook", (req, res) => {
 app.post("/criar-pix", async (req, res) => {
   try {
     const { telefone, moduloKey, valor, descricao } = req.body || {};
-    const moduloInfo = CATALOGO_MODULOS[moduloKey] || null;
-    const valorFinal = valor || moduloInfo?.valor;
-    const descricaoFinal =
-      descricao || (moduloInfo ? `TAKTIS TECH - ${moduloInfo.nome}` : "TAKTIS TECH");
-
-    if (!valorFinal || Number(valorFinal) <= 0) {
-      return res.status(400).json({ erro: "Valor inválido para gerar o Pix." });
-    }
-
-    const txid = gerarTxidUnico();
-    const cobranca = await criarCobrancaPixEfi({
-      valor: valorFinal,
-      descricao: descricaoFinal,
-      txid,
-    });
-
-    const telefoneLimpo = telefone ? String(telefone).replace(/\D/g, "") : null;
-    const db = getDb();
-
-    let trelloCardId = null;
-    if (telefoneLimpo) {
-      const convSnap = await db.collection("conversas").doc(telefoneLimpo).get();
-      if (convSnap.exists) {
-        trelloCardId = convSnap.data()?.trelloCardId || null;
-      }
-    }
-
-    await db.collection("pedidos").doc(txid).set({
-      txid,
-      telefone: telefoneLimpo,
-      moduloKey: moduloKey || null,
-      moduloNome: moduloInfo?.nome || descricaoFinal,
-      valor: Number(valorFinal).toFixed(2),
-      status: cobranca?.status || "ATIVA",
-      pixCopiaECola: cobranca?.pixCopiaECola || null,
-      trelloCardId,
-      criadoEm: FieldValue.serverTimestamp(),
+    const pedidoCriado = await registrarPedidoPixNoFirestore({
+      telefone,
+      moduloKey,
+      valor,
+      descricao,
     });
 
     return res.status(200).json({
       ok: true,
-      txid,
-      valor: Number(valorFinal).toFixed(2),
-      pixCopiaECola: cobranca?.pixCopiaECola || null,
-      locId: cobranca?.loc?.id || null,
+      ...pedidoCriado,
     });
   } catch (error) {
     console.error("Erro em /criar-pix:", error);

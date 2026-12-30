@@ -85,11 +85,10 @@ CURSOS E TREINAMENTOS (TAKTIS TECH ACADEMY):
 
 SINALIZAÇÃO INTERNA DE CONVERSÃO (NUNCA APARECE AO CLIENTE):
 - Somente quando o cliente demonstrar intenção clara de:
-  1. AGENDAR visita técnica, atendimento, reunião ou horário;
-  2. CONFIRMAR orçamento / aprovar proposta;
-  3. COMPRAR módulo da TAKTIS TECH Academy (confirmou qual quer, pediu Pix para pagar ou avisou que pagou/enviou comprovante);
+  1. AGENDAR visita técnica, atendimento presencial/remoto, reunião ou horário de serviço;
+  2. CONFIRMAR orçamento / aprovar proposta de serviço;
   acrescente ao FINAL da sua resposta a tag exata: [ACAO_TRELLO]
-- Não use [ACAO_TRELLO] para dúvidas gerais, curiosidade sobre preços ou triagem inicial.`;
+- NÃO use [ACAO_TRELLO] para dúvidas gerais, triagem inicial ou compra/interesse em cursos da TAKTIS TECH Academy (cursos devem ficar apenas no card inicial de Lead).`;
 
 // ==========================================
 // EXTRAÇÃO E ENVIO (Z-API OMNI)
@@ -260,8 +259,6 @@ function extrairSinalConversao(respostaBruta, textoCliente) {
     motivo = "Agendamento";
   } else if (/\b(fechar orçamento|aprovo|aprovado|pode fechar|fechado|vou fazer o serviço|aceito o orçamento)\b/i.test(texto)) {
     motivo = "Orçamento Confirmado";
-  } else if (/\b(vou comprar|quero comprar|manda o pix|enviei o comprovante|fiz o pix|paguei|quero o combo|fechar o módulo)\b/i.test(texto)) {
-    motivo = "Compra de Módulo";
   }
 
   return {
@@ -329,7 +326,6 @@ async function processarMensagensAgrupadas(telefone, textoUnificado) {
     deveCriarSegundoCard = true;
   }
 
-  // Card inicial na lista Leads apenas na primeira interação
   if (isPrimeiraInteracao || !trelloCardId) {
     try {
       const novoCardId = await criarCardTrello(
@@ -345,7 +341,6 @@ async function processarMensagensAgrupadas(telefone, textoUnificado) {
       console.error("Erro ao criar card inicial no Trello:", err);
     }
   } else {
-    // Cliente recorrente: comenta no card existente em vez de duplicar lead
     comentarCardTrello(
       trelloCardId,
       `Retorno do cliente no WhatsApp:\n"${textoUnificado}"`
@@ -356,7 +351,6 @@ async function processarMensagensAgrupadas(telefone, textoUnificado) {
 
   await enviarRespostaEmBaloes(telefone, respostaBianca);
 
-  // Segundo card na lista Aprovado e Agendado apenas quando houver agendamento, orçamento aprovado ou compra
   if (deveCriarSegundoCard) {
     const listaDestino = process.env.TRELLO_AGENDAMENTO_LIST_ID || process.env.TRELLO_LIST_ID;
     const resumoResposta = respostaParaHistorico.slice(0, 400);

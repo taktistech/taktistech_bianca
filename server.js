@@ -10,9 +10,10 @@ app.use(express.json({ limit: "2mb" }));
 // CONFIGURAÇÕES E CLIENTES
 // ==========================================
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const DEBOUNCE_MS = 2000; // Aguarda 2s para agrupar mensagens enviadas em sequência
-const INTERVALO_BALOES_MS = 1000; // Pausa entre um balão e outro (ritmo natural)
-const MAX_HISTORICO = 14; // Quantidade máxima de turnos mantidos no contexto
+const DEBOUNCE_MS = 2000;
+const INTERVALO_BALOES_MS = 1000;
+const MAX_HISTORICO = 14;
+const COOLDOWN_AGENDAMENTO_MS = 24 * 60 * 60 * 1000;
 
 let dbInstance = null;
 
@@ -80,7 +81,15 @@ CURSOS E TREINAMENTOS (TAKTIS TECH ACADEMY):
   1) *IA Prática no Dia a Dia* (R$ 17,90): ferramentas gratuitas de IA, prompts prontos, automação de tarefas e criação de conteúdo.
   2) *Renda Extra com IA* (R$ 17,90): serviços digitais com IA, prospecção de clientes, produtos digitais, propostas e precificação.
   3) *Finanças Pessoais & Gestão* (R$ 17,90): separar contas, organizar gastos, reserva de emergência e planilha de controle inclusa.
-- Pagamento: Pix na chave CNPJ *64.863.390/0001-06* (TAKTIS TECH) com envio do comprovante aqui mesmo, ou cartão/outras formas pelo site: https://taktistech.netlify.app/cursos.html.`;
+- Pagamento: Pix na chave CNPJ *64.863.390/0001-06* (TAKTIS TECH) com envio do comprovante aqui mesmo, ou cartão/outras formas pelo site: https://taktistech.netlify.app/cursos.html.
+
+SINALIZAÇÃO INTERNA DE CONVERSÃO (NUNCA APARECE AO CLIENTE):
+- Somente quando o cliente demonstrar intenção clara de:
+  1. AGENDAR visita técnica, atendimento, reunião ou horário;
+  2. CONFIRMAR orçamento / aprovar proposta;
+  3. COMPRAR módulo da TAKTIS TECH Academy (confirmou qual quer, pediu Pix para pagar ou avisou que pagou/enviou comprovante);
+  acrescente ao FINAL da sua resposta a tag exata: [ACAO_TRELLO]
+- Não use [ACAO_TRELLO] para dúvidas gerais, curiosidade sobre preços ou triagem inicial.`;
 
 // ==========================================
 // EXTRAÇÃO E ENVIO (Z-API OMNI)
@@ -94,7 +103,6 @@ function extrairMensagemZApiOmni(body) {
   const primeiroConteudo = Array.isArray(msg.contents) ? msg.contents[0] : null;
   const extInfo = primeiroConteudo?.external_information || {};
 
-  // Ignora eventos que não sejam mensagem recebida (status, entrega, leitura, etc.)
   if (extInfo.webhook_type && extInfo.webhook_type !== "ReceivedCallback") {
     return { telefone: null, texto: null, fromMe: true };
   }
@@ -173,12 +181,11 @@ async function enviarMensagemZApiOmni(para, texto) {
 }
 
 async function enviarRespostaEmBaloes(para, respostaCompleta) {
-  // Divide pelo marcador |||; se a IA não usar |||, envia como balão único
   const baloes = String(respostaCompleta || "")
     .split("|||")
     .map((parte) => parte.trim())
     .filter(Boolean)
-    .slice(0, 4); // trava de segurança para nunca inundar o cliente
+    .slice(0, 4);
 
   if (baloes.length === 0) return;
 
@@ -191,18 +198,23 @@ async function enviarRespostaEmBaloes(para, respostaCompleta) {
 }
 
 // ==========================================
-// INTEGRAÇÃO TRELLO (NÃO BLOQUEANTE)
+// INTEGRAÇÃO TRELLO
 // ==========================================
-async function criarCardTrello(nome, descricao) {
-  if (!process.env.TRELLO_KEY || !process.env.TRELLO_TOKEN || !process.env.TRELLO_LIST_ID) {
-    return;
+function temCredenciaisTrello() {
+  return Boolean(process.env.TRELLO_KEY && process.env.TRELLO_TOKEN);
+}
+
+async function criarCardTrello(idList, nome, descricao) {
+  if (!temCredenciaisTrello() || !idList) {
+    return null;
   }
+
   const url = `https://api.trello.com/1/cards?key=${process.env.TRELLO_KEY}&token=${process.env.TRELLO_TOKEN}`;
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      idList: process.env.TRELLO_LIST_ID,
+      idList,
       name: nome,
       desc: descricao,
     }),
@@ -210,8 +222,53 @@ async function criarCardTrello(nome, descricao) {
 
   if (!response.ok) {
     const erro = await response.text();
-    console.error(`Falha ao criar card no Trello (${response.status}): ${erro}`);
+    throw new Error(`Falha ao criar card no Trello (${response.status}): ${erro}`);
   }
+
+  const card = await response.json();
+  return card?.id || null;
+}
+
+async function comentarCardTrello(cardId, textoComentario) {
+  if (!temCredenciaisTrello() || !cardId || !textoComentario) {
+    return;
+  }
+
+  const params = new URLSearchParams({
+    key: process.env.TRELLO_KEY,
+    token: process.env.TRELLO_TOKEN,
+    text: textoComentario,
+  });
+
+  const url = `https://api.trello.com/1/cards/${cardId}/actions/comments?${params.toString()}`;
+  const response = await fetch(url, { method: "POST" });
+
+  if (!response.ok) {
+    const erro = await response.text();
+    throw new Error(`Falha ao comentar no card ${cardId} do Trello (${response.status}): ${erro}`);
+  }
+}
+
+function extrairSinalConversao(respostaBruta, textoCliente) {
+  const temTag = /\[ACAO_TRELLO\]/i.test(respostaBruta);
+  const textoLimpo = respostaBruta.replace(/\[ACAO_TRELLO\]/gi, "").trim();
+
+  const texto = String(textoCliente || "");
+  let motivo = null;
+
+  if (/\b(agendar|agendamento|marcar horário|marcar visita|visita técnica|qual horário|dia e hora)\b/i.test(texto)) {
+    motivo = "Agendamento";
+  } else if (/\b(fechar orçamento|aprovo|aprovado|pode fechar|fechado|vou fazer o serviço|aceito o orçamento)\b/i.test(texto)) {
+    motivo = "Orçamento Confirmado";
+  } else if (/\b(vou comprar|quero comprar|manda o pix|enviei o comprovante|fiz o pix|paguei|quero o combo|fechar o módulo)\b/i.test(texto)) {
+    motivo = "Compra de Módulo";
+  }
+
+  return {
+    deveCriarCard: temTag || Boolean(motivo),
+    motivo: motivo || "Agendamento / Fechamento",
+    textoLimpo,
+  };
 }
 
 // ==========================================
@@ -226,11 +283,17 @@ async function processarMensagensAgrupadas(telefone, textoUnificado) {
 
   const docRef = db.collection("conversas").doc(telefone);
   const docSnap = await docRef.get();
+  const dadosAtuais = docSnap.exists ? docSnap.data() : {};
   const isPrimeiraInteracao = !docSnap.exists;
-  let historico = docSnap.exists ? docSnap.data().mensagens || [] : [];
 
-  // Mantém apenas as últimas mensagens e garante array válido
-  historico = Array.isArray(historico) ? historico.slice(-MAX_HISTORICO) : [];
+  let trelloCardId = dadosAtuais.trelloCardId || null;
+  const ultimoCardAgendamentoMs = dadosAtuais.ultimoCardAgendamentoEm?.toMillis
+    ? dadosAtuais.ultimoCardAgendamentoEm.toMillis()
+    : 0;
+
+  let historico = Array.isArray(dadosAtuais.mensagens)
+    ? dadosAtuais.mensagens.slice(-MAX_HISTORICO)
+    : [];
   historico.push({ role: "user", parts: [{ text: textoUnificado }] });
 
   const response = await ai.models.generateContent({
@@ -238,31 +301,70 @@ async function processarMensagensAgrupadas(telefone, textoUnificado) {
     contents: historico,
     config: {
       systemInstruction: SYSTEM_INSTRUCTION,
-      temperature: 0.4, // mais consistente e menos propenso a inventar/misturar nomes
+      temperature: 0.4,
     },
   });
 
-  const respostaBianca =
+  const respostaBruta =
     response.text?.trim() ||
     "Desculpe, tive um pequeno imprevisto aqui. Pode repetir sua mensagem?";
 
-  // Salva a resposta limpa (sem o marcador ||| virar ruído no texto para leitura humana)
+  const { deveCriarCard, motivo, textoLimpo: respostaBianca } = extrairSinalConversao(
+    respostaBruta,
+    textoUnificado
+  );
+
   const respostaParaHistorico = respostaBianca.replace(/\s*\|\|\|\s*/g, "\n");
   historico.push({ role: "model", parts: [{ text: respostaParaHistorico }] });
 
-  await docRef.set({
+  const payloadFirestore = {
     telefone,
     mensagens: historico,
     atualizadoEm: FieldValue.serverTimestamp(),
-  });
+  };
+
+  let deveCriarSegundoCard = false;
+  if (deveCriarCard && Date.now() - ultimoCardAgendamentoMs > COOLDOWN_AGENDAMENTO_MS) {
+    payloadFirestore.ultimoCardAgendamentoEm = FieldValue.serverTimestamp();
+    deveCriarSegundoCard = true;
+  }
+
+  // Card inicial na lista Leads apenas na primeira interação
+  if (isPrimeiraInteracao || !trelloCardId) {
+    try {
+      const novoCardId = await criarCardTrello(
+        process.env.TRELLO_LIST_ID,
+        `Lead - ${telefone}`,
+        `Primeira mensagem: "${textoUnificado}"\n\nWhatsApp: https://wa.me/${telefone}`
+      );
+      if (novoCardId) {
+        trelloCardId = novoCardId;
+        payloadFirestore.trelloCardId = novoCardId;
+      }
+    } catch (err) {
+      console.error("Erro ao criar card inicial no Trello:", err);
+    }
+  } else {
+    // Cliente recorrente: comenta no card existente em vez de duplicar lead
+    comentarCardTrello(
+      trelloCardId,
+      `Retorno do cliente no WhatsApp:\n"${textoUnificado}"`
+    ).catch((err) => console.error("Erro ao comentar retorno no Trello:", err));
+  }
+
+  await docRef.set(payloadFirestore, { merge: true });
 
   await enviarRespostaEmBaloes(telefone, respostaBianca);
 
-  if (isPrimeiraInteracao) {
+  // Segundo card na lista Aprovado e Agendado apenas quando houver agendamento, orçamento aprovado ou compra
+  if (deveCriarSegundoCard) {
+    const listaDestino = process.env.TRELLO_AGENDAMENTO_LIST_ID || process.env.TRELLO_LIST_ID;
+    const resumoResposta = respostaParaHistorico.slice(0, 400);
     criarCardTrello(
-      `Novo Atendimento - ${telefone}`,
-      `Primeira mensagem: "${textoUnificado}"\n\nWhatsApp: https://wa.me/${telefone}`
-    ).catch((err) => console.error("Erro no Trello:", err));
+      listaDestino,
+      `${motivo} - ${telefone}`,
+      `Tipo: ${motivo}\n\nMensagem do cliente:\n"${textoUnificado}"\n\nResposta da Bianca:\n"${resumoResposta}"\n\nWhatsApp: https://wa.me/${telefone}`
+    ).catch((err) => console.error("Erro ao criar card de conversão no Trello:", err));
   }
 }
 
@@ -304,10 +406,8 @@ app.post("/webhook", (req, res) => {
       return res.status(200).send("OK");
     }
 
-    // Responde 200 imediatamente para evitar reenvios da Z-API Omni
     res.status(200).send("OK");
 
-    // Agrupa mensagens enviadas em sequência rápida pelo mesmo cliente
     let buffer = buffersPorTelefone.get(telefone);
     if (!buffer) {
       buffer = { textos: [], timer: null };

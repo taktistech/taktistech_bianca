@@ -1,4 +1,6 @@
 const express = require("express");
+const https = require("https");
+const crypto = require("crypto");
 const { GoogleGenAI } = require("@google/genai");
 const { initializeApp, getApps, cert } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
@@ -15,7 +17,36 @@ const INTERVALO_BALOES_MS = 1000;
 const MAX_HISTORICO = 14;
 const COOLDOWN_AGENDAMENTO_MS = 24 * 60 * 60 * 1000;
 
+const EFI_SANDBOX = String(process.env.EFI_SANDBOX || "").toLowerCase() === "true";
+const EFI_HOST = EFI_SANDBOX
+  ? "pix-h.api.efipay.com.br"
+  : "pix.api.efipay.com.br";
+
+const CATALOGO_MODULOS = {
+  ia_pratica: {
+    nome: "IA Prática no Dia a Dia",
+    valor: "17.90",
+    linkEnv: "LINK_MODULO_IA_PRATICA",
+  },
+  renda_extra: {
+    nome: "Renda Extra com IA",
+    valor: "17.90",
+    linkEnv: "LINK_MODULO_RENDA_EXTRA",
+  },
+  financas: {
+    nome: "Finanças Pessoais & Gestão",
+    valor: "17.90",
+    linkEnv: "LINK_MODULO_FINANCAS",
+  },
+  combo_3: {
+    nome: "Combo Completo (3 Módulos)",
+    valor: "44.75",
+    linkEnv: "LINK_MODULO_COMBO",
+  },
+};
+
 let dbInstance = null;
+let cacheTokenEfi = { token: null, expiraEm: 0 };
 
 function getDb() {
   if (dbInstance) return dbInstance;
@@ -74,7 +105,7 @@ OBJETIVO DE TRIAGEM (SERVIÇOS):
 3. Perguntar qual a cidade e bairro para verificar disponibilidade presencial ou remota.
 
 CURSOS E TREINAMENTOS (TAKTIS TECH ACADEMY):
-- Os treinamentos são práticos, acessíveis (não exigem programação nem computador caro) e têm acesso imediato após confirmação do pagamento via Pix e envio do comprovante.
+- Os treinamentos são práticos, acessíveis (não exigem programação nem computador caro) e têm acesso imediato após confirmação do pagamento via Pix.
 - Preço unitário: R$ 17,90 por módulo.
 - Promoção de combo: comprando 2 módulos, o 3º sai com 50% de desconto -> 1 módulo = *R$ 17,90* | 2 módulos = *R$ 35,80* | 3 módulos (combo completo) = *R$ 44,75* (em vez de R$ 53,70).
 - Módulos disponíveis:
@@ -269,6 +300,156 @@ function extrairSinalConversao(respostaBruta, textoCliente) {
 }
 
 // ==========================================
+// INTEGRAÇÃO EFÍ BANK (API PIX + MTLS)
+// ==========================================
+function getCertificadoPfxBuffer() {
+  const certBase64 = (process.env.EFI_CERT_BASE64 || "").trim();
+  if (!certBase64) {
+    throw new Error("EFI_CERT_BASE64 não configurado.");
+  }
+  const limpo = certBase64.replace(/\s+/g, "");
+  return Buffer.from(limpo, "base64");
+}
+
+function requisicaoHttpsEfi({ method, path, headers = {}, bodyString = "" }) {
+  return new Promise((resolve, reject) => {
+    const pfx = getCertificadoPfxBuffer();
+    const reqHeaders = { ...headers };
+
+    if (bodyString) {
+      reqHeaders["Content-Length"] = Buffer.byteLength(bodyString);
+    }
+
+    const req = https.request(
+      {
+        hostname: EFI_HOST,
+        port: 443,
+        path,
+        method,
+        pfx,
+        headers: reqHeaders,
+      },
+      (res) => {
+        let raw = "";
+        res.on("data", (chunk) => {
+          raw += chunk;
+        });
+        res.on("end", () => {
+          let parsed = null;
+          try {
+            parsed = raw ? JSON.parse(raw) : null;
+          } catch (_) {
+            parsed = raw;
+          }
+
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve({ status: res.statusCode, data: parsed });
+          } else {
+            reject(
+              new Error(
+                `Erro Efí (${res.statusCode}) em ${method} ${path}: ${
+                  typeof parsed === "string" ? parsed : JSON.stringify(parsed)
+                }`
+              )
+            );
+          }
+        });
+      }
+    );
+
+    req.on("error", (err) => reject(err));
+    if (bodyString) {
+      req.write(bodyString);
+    }
+    req.end();
+  });
+}
+
+async function obterTokenEfi() {
+  const agora = Date.now();
+  if (cacheTokenEfi.token && agora < cacheTokenEfi.expiraEm) {
+    return cacheTokenEfi.token;
+  }
+
+  const clientId = (process.env.EFI_CLIENT_ID || "").trim();
+  const clientSecret = (process.env.EFI_CLIENT_SECRET || "").trim();
+  if (!clientId || !clientSecret) {
+    throw new Error("EFI_CLIENT_ID ou EFI_CLIENT_SECRET não configurados.");
+  }
+
+  const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+  const payload = JSON.stringify({ grant_type: "client_credentials" });
+
+  const { data } = await requisicaoHttpsEfi({
+    method: "POST",
+    path: "/oauth/token",
+    headers: {
+      Authorization: `Basic ${basicAuth}`,
+      "Content-Type": "application/json",
+    },
+    bodyString: payload,
+  });
+
+  if (!data?.access_token) {
+    throw new Error("Resposta de autenticação do Efí não retornou access_token.");
+  }
+
+  const expiresInMs = (Number(data.expires_in) || 3600) * 1000;
+  cacheTokenEfi = {
+    token: data.access_token,
+    expiraEm: agora + expiresInMs - 60000, // renova 1 min antes de expirar
+  };
+
+  return cacheTokenEfi.token;
+}
+
+function gerarTxidUnico() {
+  // txid da API Pix do Efí deve ter entre 26 e 35 caracteres alfanuméricos
+  const sufixo = crypto.randomBytes(12).toString("hex");
+  return `TT${sufixo}`.slice(0, 32);
+}
+
+async function criarCobrancaPixEfi({ valor, descricao, txid }) {
+  const chavePix = (process.env.EFI_PIX_KEY || "").trim();
+  if (!chavePix) {
+    throw new Error("EFI_PIX_KEY não configurada.");
+  }
+
+  const token = await obterTokenEfi();
+  const valorFormatado = Number(valor).toFixed(2);
+
+  const body = JSON.stringify({
+    calendario: {
+      expiracao: 3600, // 1 hora
+    },
+    valor: {
+      original: valorFormatado,
+    },
+    chave: chavePix,
+    solicitacaoPagador: String(descricao || "TAKTIS TECH").slice(0, 140),
+  });
+
+  const { data } = await requisicaoHttpsEfi({
+    method: "PUT",
+    path: `/v2/cob/${txid}`,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    bodyString: body,
+  });
+
+  return data;
+}
+
+function obterLinkModulo(moduloKey) {
+  const info = CATALOGO_MODULOS[moduloKey];
+  if (!info) return null;
+  const linkConfigurado = (process.env[info.linkEnv] || "").trim();
+  return linkConfigurado || null;
+}
+
+// ==========================================
 // DEBOUNCE E FILA POR TELEFONE
 // ==========================================
 const buffersPorTelefone = new Map();
@@ -380,7 +561,7 @@ function enfileirarProcessamento(telefone, textoUnificado) {
 }
 
 // ==========================================
-// ROTAS HTTP
+// ROTAS HTTP (SAÚDE, Z-API E EFÍ PIX)
 // ==========================================
 app.get("/", (req, res) => {
   res.send("Bianca (Taktis Tech) online no Render!");
@@ -424,6 +605,150 @@ app.post("/webhook", (req, res) => {
     if (!res.headersSent) {
       return res.status(200).send("Erro tratado");
     }
+  }
+});
+
+// Cria cobrança Pix dinâmica na Efí e guarda pedido no Firestore
+app.post("/criar-pix", async (req, res) => {
+  try {
+    const { telefone, moduloKey, valor, descricao } = req.body || {};
+    const moduloInfo = CATALOGO_MODULOS[moduloKey] || null;
+    const valorFinal = valor || moduloInfo?.valor;
+    const descricaoFinal =
+      descricao || (moduloInfo ? `TAKTIS TECH - ${moduloInfo.nome}` : "TAKTIS TECH");
+
+    if (!valorFinal || Number(valorFinal) <= 0) {
+      return res.status(400).json({ erro: "Valor inválido para gerar o Pix." });
+    }
+
+    const txid = gerarTxidUnico();
+    const cobranca = await criarCobrancaPixEfi({
+      valor: valorFinal,
+      descricao: descricaoFinal,
+      txid,
+    });
+
+    const telefoneLimpo = telefone ? String(telefone).replace(/\D/g, "") : null;
+    const db = getDb();
+
+    let trelloCardId = null;
+    if (telefoneLimpo) {
+      const convSnap = await db.collection("conversas").doc(telefoneLimpo).get();
+      if (convSnap.exists) {
+        trelloCardId = convSnap.data()?.trelloCardId || null;
+      }
+    }
+
+    await db.collection("pedidos").doc(txid).set({
+      txid,
+      telefone: telefoneLimpo,
+      moduloKey: moduloKey || null,
+      moduloNome: moduloInfo?.nome || descricaoFinal,
+      valor: Number(valorFinal).toFixed(2),
+      status: cobranca?.status || "ATIVA",
+      pixCopiaECola: cobranca?.pixCopiaECola || null,
+      trelloCardId,
+      criadoEm: FieldValue.serverTimestamp(),
+    });
+
+    return res.status(200).json({
+      ok: true,
+      txid,
+      valor: Number(valorFinal).toFixed(2),
+      pixCopiaECola: cobranca?.pixCopiaECola || null,
+      locId: cobranca?.loc?.id || null,
+    });
+  } catch (error) {
+    console.error("Erro em /criar-pix:", error);
+    return res.status(500).json({ erro: error.message || "Falha ao criar Pix." });
+  }
+});
+
+// Registra o URL do webhook da API Pix na Efí
+app.post("/configurar-webhook-efi", async (req, res) => {
+  try {
+    const chavePix = (process.env.EFI_PIX_KEY || "").trim();
+    const { webhookUrl } = req.body || {};
+
+    if (!chavePix || !webhookUrl) {
+      return res.status(400).json({
+        erro: "Informe webhookUrl no body e configure EFI_PIX_KEY no ambiente.",
+      });
+    }
+
+    const token = await obterTokenEfi();
+    const body = JSON.stringify({ webhookUrl });
+
+    const { data } = await requisicaoHttpsEfi({
+      method: "PUT",
+      path: `/v2/webhook/${encodeURIComponent(chavePix)}`,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      bodyString: body,
+    });
+
+    return res.status(200).json({ ok: true, retorno: data });
+  } catch (error) {
+    console.error("Erro em /configurar-webhook-efi:", error);
+    return res.status(500).json({ erro: error.message || "Falha ao registrar webhook." });
+  }
+});
+
+// Recebe notificações de pagamento Pix da Efí
+app.post("/webhook-efi", async (req, res) => {
+  // Efí costuma fazer chamadas de validação inicial no webhook
+  res.status(200).send("OK");
+
+  try {
+    const pixLista = Array.isArray(req.body?.pix) ? req.body.pix : [];
+    if (pixLista.length === 0) return;
+
+    const db = getDb();
+
+    for (const item of pixLista) {
+      const txid = item?.txid;
+      if (!txid) continue;
+
+      const pedidoRef = db.collection("pedidos").doc(txid);
+      const pedidoSnap = await pedidoRef.get();
+      if (!pedidoSnap.exists) continue;
+
+      const pedido = pedidoSnap.data();
+      if (pedido.status === "PAGO") continue; // evita entrega duplicada
+
+      await pedidoRef.set(
+        {
+          status: "PAGO",
+          endToEndId: item?.endToEndId || null,
+          valorPago: item?.valor || pedido.valor,
+          pagoEm: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      const linkMaterial = obterLinkModulo(pedido.moduloKey);
+
+      if (pedido.telefone) {
+        const msgSucesso = linkMaterial
+          ? `Pagamento confirmado! Obrigada pela confiança na TAKTIS TECH. ||| Aqui está o link de acesso do seu material (*${pedido.moduloNome}*): ${linkMaterial}`
+          : `Pagamento confirmado! Obrigada pela confiança na TAKTIS TECH. ||| Já registramos seu pedido de *${pedido.moduloNome}* e o material será enviado aqui em instantes.`;
+
+        enviarRespostaEmBaloes(pedido.telefone, msgSucesso).catch((err) =>
+          console.error("Erro ao enviar confirmação no WhatsApp:", err)
+        );
+      }
+
+      if (pedido.trelloCardId) {
+        comentarCardTrello(
+          pedido.trelloCardId,
+          `Pagamento Pix CONFIRMADO via Efí!\nItem: ${pedido.moduloNome}\nValor: R$ ${item?.valor || pedido.valor}\ntxid: ${txid}`
+        ).catch((err) => console.error("Erro ao comentar pagamento no Trello:", err));
+      }
+    }
+  } catch (error) {
+    console.error("Erro ao processar /webhook-efi:", error);
   }
 });
 

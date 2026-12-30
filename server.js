@@ -175,7 +175,7 @@ app.post("/webhook", async (req, res) => {
     historico.push({ role: "user", parts: [{ text: texto }] });
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       contents: historico,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
